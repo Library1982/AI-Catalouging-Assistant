@@ -2644,6 +2644,15 @@ String subjectClean(String value) => value.trim().replaceFirst(RegExp(r'[ .]+
 
 class _MarcCartPageState extends State<MarcCartPage> {
   bool exporting = false;
+  final Set<String> filterSubjects = {};
+  final Set<String> filterDdc = {};
+  String filterQuery = '';
+  bool matchesSubject(Map<String,dynamic> record) {
+    final headings = [record['main_subject'], record['specialized_subject'], record['additional_subjects'], record['field_650']].join(' ');
+    final group = subjectGroup((record['field_082'] ?? '').toString());
+    return (filterSubjects.isEmpty || filterSubjects.any((x) => headings.contains(x))) &&
+      (filterDdc.isEmpty || filterDdc.contains(group));
+  }
 
   void showMessage(String m) {
     if (!mounted) return;
@@ -2757,17 +2766,31 @@ class _MarcCartPageState extends State<MarcCartPage> {
               )
             : Column(
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ExpansionTile(
+                      title: Text(tr(ar, 'Subject & DDC filters', 'تصفية الموضوعات وتصنيف ديوي')),
+                      children: [
+                        TextField(decoration: InputDecoration(labelText: tr(ar, 'Search subjects', 'البحث عن الموضوعات')), onChanged: (v) => setState(() => filterQuery = v.trim())),
+                        SizedBox(height: 150, child: ListView(children: <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...widget.records.expand((r) => r['additional_subjects'] is List ? (r['additional_subjects'] as List).map((x) => x.toString()) : <String>[])}.where((x) => x.contains(filterQuery)).map((x) => CheckboxListTile(title: Text(x), value: filterSubjects.contains(x), onChanged: exporting ? null : (v) => setState(() { if (v == true) { filterSubjects.add(x); } else { filterSubjects.remove(x); } }))).toList())),
+                        Wrap(spacing: 5, children: subjectLegal.keys.map((x) => FilterChip(label: Text(x), selected: filterDdc.contains(x), onSelected: exporting ? null : (v) => setState(() { if (v) { filterDdc.add(x); } else { filterDdc.remove(x); } }))).toList()),
+                        TextButton(onPressed: exporting ? null : () => setState(() {filterSubjects.clear(); filterDdc.clear();}), child: Text(tr(ar, 'Clear filters', 'مسح التصفية'))),
+                      ],
+                    ),
+                  ),
+                  Text(tr(ar, 'Showing ' + widget.records.where(matchesSubject).length.toString() + ' of ' + widget.records.length.toString(), 'عدد النتائج: ' + widget.records.where(matchesSubject).length.toString())),
                   Expanded(
                     child: ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: widget.records.length,
                       itemBuilder: (_, i) {
                         final record = widget.records[i];
+                        if (!matchesSubject(record)) return const SizedBox.shrink();
                         return Card(
                           child: ListTile(
                             leading: CircleAvatar(child: Text('${i + 1}')),
                             title: Text(widget.recordTitle(record)),
-                            subtitle: Text(widget.recordAuthor(record)),
+                            subtitle: Text([widget.recordAuthor(record), record['main_subject'], record['specialized_subject']].where((x) => x != null && x.toString().isNotEmpty).join(' • ')),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () {
