@@ -2597,6 +2597,10007 @@ Future<void> generateAiSummary(bool ar) async {
 // CART PAGE
 // ============================================================
 
+
+const subjectMain = ['القانون','العلوم الشرطية','العلوم الأمنية','العلوم الجنائية','الاقتصاد','الإدارة','القيادة','الذكاء الاصطناعي','الأمن السيبراني','تكنولوجيا المعلومات','علم الاجتماع','علم النفس','التربية والتعليم','العلوم السياسية','علوم المكتبات والمعلومات','الدراسات الإسلامية','التاريخ','الأدب','العلوم','أخرى'];
+const subjectLegal = <String,List<String>>{
+'340':['مبادئ القانون','فلسفة القانون','القانون المقارن','نظرية القانون'],
+'341':['القانون الدولي','القانون الدولي العام','القانون الدولي الإنساني','المعاهدات الدولية'],
+'342':['القانون الدستوري والإداري','القانون الدستوري','القانون الإداري','حقوق الإنسان'],
+'343':['القانون المالي','القانون الضريبي','القانون العسكري','التشريعات الجمركية'],
+'344':['قانون العمل','التشريعات الاجتماعية','القانون البيئي','القانون الصحي','التشريعات التعليمية'],
+'345':['القانون الجنائي','قانون العقوبات','الإجراءات الجزائية','المسؤولية الجنائية','الجرائم الإلكترونية'],
+'346':['القانون الخاص','القانون المدني','القانون التجاري','قانون الشركات','الأحوال الشخصية','الملكية الفكرية'],
+'347':['قانون المرافعات','التنظيم القضائي','الإثبات المدني','التحكيم'],
+'348':['التشريعات','اللوائح القانونية','الأحكام القضائية'],
+'349':['قوانين الدول','الأنظمة القانونية','القانون الإماراتي','القانون المصري'],
+};
+bool subjectArabic(Map<String,dynamic> record) {
+  final lang = (record['language'] ?? '').toString().trim().toLowerCase();
+  final f041 = (record['field_041'] ?? '').toString();
+  if (['arabic','ara','ar','العربية','عربي'].contains(lang) || RegExp(r'\bara\b').hasMatch(f041)) return true;
+  if (['english','eng','en','الإنجليزية'].contains(lang) || RegExp(r'\beng\b').hasMatch(f041)) return false;
+  return RegExp(r'[\u0600-\u06ff]').hasMatch((record['field_245'] ?? '').toString());
+}
+String? subjectGroup(String raw) {
+  final value = (RegExp(r'\$a\s*(\d{3})').firstMatch(raw) ?? RegExp(r'^\s*(\d{3})').firstMatch(raw))?.group(1);
+  return subjectLegal.containsKey(value) ? value : null;
+}
+String subjectClean(String value) => value.trim().replaceFirst(RegExp(r'[ .]+
+  final List<Map<String, dynamic>> records;
+  final String backendBaseUrl;
+  final String Function(Map<String, dynamic>) recordTitle;
+  final String Function(Map<String, dynamic>) recordAuthor;
+  final VoidCallback onCartChanged;
+
+  const MarcCartPage({
+    super.key,
+    required this.records,
+    required this.backendBaseUrl,
+    required this.recordTitle,
+    required this.recordAuthor,
+    required this.onCartChanged,
+  });
+
+  @override
+  State<MarcCartPage> createState() => _MarcCartPageState();
+}
+
+class _MarcCartPageState extends State<MarcCartPage> {
+  bool exporting = false;
+
+  void showMessage(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> exportAll(bool ar) async {
+    if (widget.records.isEmpty) return;
+
+    final count = widget.records.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          tr(
+            ar,
+            'Download Master MARC Excel',
+            'تنزيل ملف Excel الرئيسي لـ MARC',
+          ),
+        ),
+        content: Text(
+          tr(
+            ar,
+            'Create one Excel workbook containing all $count approved record(s)? The cart will be cleared after successful download.',
+            'هل تريد إنشاء ملف Excel واحد يحتوي على جميع التسجيلات المعتمدة وعددها $count؟ سيتم تفريغ السلة بعد نجاح التنزيل.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(ar, 'Download Excel', 'تنزيل Excel')),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    setState(() => exporting = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'records': widget.records}),
+      );
+
+      if (response.statusCode != 200) {
+        showMessage(
+          tr(ar, 'Unable to create Excel workbook.', 'تعذر إنشاء ملف Excel.'),
+        );
+        return;
+      }
+
+      String filename = 'DPA_MARC_Master.xlsx';
+      final disposition = response.headers['content-disposition'];
+      if (disposition != null) {
+        final match =
+            RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match?.group(1) != null) filename = match!.group(1)!;
+      }
+
+      final Uint8List bytes = response.bodyBytes;
+      final blob = web.Blob(
+        <JSAny>[bytes.toJS].toJS,
+        web.BlobPropertyBag(
+          type:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      );
+      final objectUrl = web.URL.createObjectURL(blob);
+      final anchor = web.HTMLAnchorElement();
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      web.document.body?.appendChild(anchor);
+      anchor.click();
+      anchor.parentNode?.removeChild(anchor);
+      web.URL.revokeObjectURL(objectUrl);
+
+      setState(() => widget.records.clear());
+      widget.onCartChanged();
+    } catch (e) {
+      showMessage(tr(ar, 'Export error: $e', 'خطأ في التصدير: $e'));
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(tr(ar, 'Master MARC Cart', 'سلة MARC الرئيسية')),
+          actions: [LanguageButton(isArabic: ar)],
+        ),
+        body: widget.records.isEmpty
+            ? Center(
+                child: Text(
+                  tr(ar, 'Master MARC Cart is empty', 'سلة MARC الرئيسية فارغة'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: widget.records.length,
+                      itemBuilder: (_, i) {
+                        final record = widget.records[i];
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(child: Text('${i + 1}')),
+                            title: Text(widget.recordTitle(record)),
+                            subtitle: Text(widget.recordAuthor(record)),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                setState(() => widget.records.removeAt(i));
+                                widget.onCartChanged();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: exporting ? null : () => exportAll(ar),
+                          icon: exporting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          label: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              tr(
+                                ar,
+                                'Download All ${widget.records.length} Records as Excel',
+                                'تنزيل جميع التسجيلات وعددها ${widget.records.length} كملف Excel',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// REVIEW PAGE
+// ============================================================
+
+class MarcReviewPage extends StatefulWidget {
+  final Map<String, dynamic> record;
+  final Uint8List? previewImage;
+  const MarcReviewPage({
+    super.key,
+    required this.record,
+    this.previewImage,
+  });
+
+  @override
+  State<MarcReviewPage> createState() => _MarcReviewPageState();
+}
+
+class _MarcReviewPageState extends State<MarcReviewPage> {
+  final Map<String, TextEditingController> controllers = {};
+  final List<CustomMarcField> customFields = [];
+  bool showEmptyFields = false;
+  String mainSubject = '';
+  String specializedSubject = '';
+  String subjectQuery = '';
+  final Set<String> additionalSubjects = {};
+  final subjectInput = TextEditingController();
+  String? get legalGroup => subjectGroup(controllers['field_082']?.text ?? '');
+  bool get arabicSubjectRecord => subjectArabic({...widget.record, 'field_041': controllers['field_041']?.text, 'field_245': controllers['field_245']?.text});
+  bool subjectApproved(bool ar) {
+    if (!arabicSubjectRecord) return true;
+    final group = legalGroup;
+    final valid = subjectMain.contains(mainSubject) && (group == null || (mainSubject == 'القانون' && subjectLegal[group]!.contains(specializedSubject))) && (specializedSubject.isEmpty || subjectValidHeading(specializedSubject)) && additionalSubjects.every(subjectValidHeading);
+    if (!valid) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar, 'Select a valid main and legal specialized subject before approval.', 'اختر الموضوع الرئيسي والموضوع القانوني التخصصي قبل الاعتماد.'))));
+    return valid;
+  }
+
+
+  final fields = [
+    'field_020',
+    'field_041',
+    'field_050',
+    'field_082',
+    'field_100',
+    'field_110',
+    'field_245',
+    'field_250',
+    'field_264',
+    'field_300',
+    'field_490',
+    'field_500',
+    'field_502',
+    'field_504',
+    'field_505',
+    'field_520',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+    'field_949',
+  ];
+
+  final repeatable = {
+    'field_020',
+    'field_500',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+  };
+
+  String label(String f, bool ar) {
+    final map = {
+      'field_020': tr(ar, '020 — ISBN', '020 — الرقم الدولي المعياري للكتاب'),
+      'field_041': tr(ar, '041 — Language', '041 — اللغة'),
+      'field_050': tr(
+        ar,
+        '050 — LC Classification',
+        '050 — تصنيف مكتبة الكونغرس',
+      ),
+      'field_082': tr(
+        ar,
+        '082 — Dewey Decimal Classification',
+        '082 — تصنيف ديوي العشري',
+      ),
+      'field_100': tr(ar, '100 — Main Author', '100 — المؤلف الرئيسي'),
+      'field_110': tr(
+        ar,
+        '110 — Corporate Main Entry',
+        '110 — المدخل الرئيسي للهيئة',
+      ),
+      'field_245': tr(
+        ar,
+        '245 — Title & Statement of Responsibility',
+        '245 — العنوان وبيان المسؤولية',
+      ),
+      'field_250': tr(ar, '250 — Edition', '250 — الطبعة'),
+      'field_264': tr(
+        ar,
+        '264 — Publication / Production',
+        '264 — النشر / الإنتاج',
+      ),
+      'field_300': tr(
+        ar,
+        '300 — Physical Description',
+        '300 — الوصف المادي',
+      ),
+      'field_490': tr(ar, '490 — Series', '490 — السلسلة'),
+      'field_500': tr(ar, '500 — General Notes', '500 — الملاحظات العامة'),
+      'field_502': tr(
+        ar,
+        '502 — Thesis / Dissertation Note',
+        '502 — ملاحظة الرسالة / الأطروحة',
+      ),
+      'field_504': tr(
+        ar,
+        '504 — Bibliographical References / Index',
+        '504 — المراجع الببليوجرافية / الكشاف',
+        
+      ),
+      
+'field_520': tr(
+  ar,
+  '520 – Summary / Abstract',
+  '520 – الملخص / المستخلص',
+),
+      'field_505': tr(ar, '505 — Contents Note', '505 — ملاحظة المحتويات'),
+      'field_600': tr(
+        ar,
+        '600 — Personal Name Subjects',
+        '600 — رؤوس موضوعات أسماء الأشخاص',
+      ),
+      'field_610': tr(
+        ar,
+        '610 — Corporate Name Subjects',
+        '610 — رؤوس موضوعات أسماء الهيئات',
+      ),
+      'field_650': tr(ar, '650 — Topical Subjects', '650 — رؤوس الموضوعات'),
+      'field_651': tr(
+        ar,
+        '651 — Geographic Subjects',
+        '651 — الموضوعات الجغرافية',
+      ),
+      'field_700': tr(
+        ar,
+        '700 — Added Personal Entries',
+        '700 — المداخل الإضافية للأشخاص',
+      ),
+      'field_710': tr(
+        ar,
+        '710 — Added Corporate Entries',
+        '710 — المداخل الإضافية للهيئات',
+      ),
+      'field_856': tr(
+        ar,
+        '856 — Electronic Access',
+        '856 — الوصول الإلكتروني',
+      ),
+      'field_949': tr(ar, '949 — Local Call Number', '949 — رقم الاستدعاء المحلي'),
+    };
+    return map[f] ?? f;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final f in fields) {
+      final v = widget.record[f];
+      controllers[f] = TextEditingController(
+        text: v is List ? v.join('\n') : (v?.toString() ?? ''),
+      );
+    }
+    mainSubject = subjectClean((widget.record['main_subject'] ?? '').toString());
+    specializedSubject = subjectClean((widget.record['specialized_subject'] ?? '').toString());
+    final suggested = widget.record['additional_subjects'];
+    if (suggested is List) additionalSubjects.addAll(suggested.map((e) => subjectClean(e.toString())).where(subjectValidHeading));
+    if (arabicSubjectRecord && legalGroup != null) mainSubject = 'القانون';
+    final custom = widget.record['custom_fields'];
+    if (custom is List) {
+      for (final item in custom) {
+        if (item is Map) {
+          customFields.add(
+            CustomMarcField.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+  }
+
+  Map<String, dynamic> buildRecord() {
+    final updated = Map<String, dynamic>.from(widget.record);
+    for (final f in fields) {
+      final text = controllers[f]!.text.trim();
+      updated[f] = repeatable.contains(f)
+          ? (text.isEmpty
+              ? []
+              : text
+                  .split('\n')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList())
+          : (text.isEmpty ? null : text);
+    }
+    if (arabicSubjectRecord) {
+      updated['main_subject'] = mainSubject.isEmpty ? null : mainSubject;
+      updated['specialized_subject'] = specializedSubject.isEmpty ? null : specializedSubject;
+      updated['additional_subjects'] = additionalSubjects.toList();
+      final primary = legalGroup != null ? specializedSubject : mainSubject;
+      final chosen = <String>{primary, mainSubject, specializedSubject, ...additionalSubjects}.where(subjectValidHeading).toList();
+      final existing = List<String>.from(updated['field_650'] ?? []);
+      String? heading(String line) {
+        final m = RegExp(r'^650\s+..\s+\$a\s*(.*)
+    return updated;
+  }
+
+  Future<void> addField(bool ar) async {
+    final tag = TextEditingController();
+    final ind = TextEditingController(text: '##');
+    final val = TextEditingController();
+
+    final result = await showDialog<CustomMarcField>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(ar, 'Add MARC Field', 'إضافة حقل MARC')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tag,
+              maxLength: 3,
+              decoration: const InputDecoration(
+                labelText: 'MARC Tag',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ind,
+              maxLength: 2,
+              decoration: const InputDecoration(
+                labelText: 'Indicators',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: val,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Subfields / Value',
+                hintText: r'$a Local note.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!RegExp(r'^\d{3}$').hasMatch(tag.text.trim()) ||
+                  val.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                context,
+                CustomMarcField(
+                  tag: tag.text.trim(),
+                  indicators:
+                      ind.text.trim().isEmpty ? '##' : ind.text.trim(),
+                  value: val.text.trim(),
+                ),
+              );
+            },
+            child: Text(tr(ar, 'Add Field', 'إضافة الحقل')),
+          ),
+        ],
+      ),
+    );
+
+    tag.dispose();
+    ind.dispose();
+    val.dispose();
+
+    if (result != null) setState(() => customFields.add(result));
+  }
+
+
+  Widget subjectPanel(bool ar) {
+    final group = legalGroup;
+    final options = subjectLegal[group] ?? const <String>[];
+    final available = <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...additionalSubjects}.where((x) => x.contains(subjectQuery)).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr(ar, 'Subject intelligence', 'التصنيف الموضوعي الذكي'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('main-' + mainSubject),
+              value: subjectMain.contains(mainSubject) ? mainSubject : null,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'الموضوع الرئيسي *', border: OutlineInputBorder()),
+              items: subjectMain.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+              onChanged: group != null ? null : (v) => setState(() => mainSubject = v ?? ''),
+            ),
+            if (group != null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('special-' + group + specializedSubject),
+                value: options.contains(specializedSubject) ? specializedSubject : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: 'الموضوع التخصصي * ($group)', border: const OutlineInputBorder()),
+                items: options.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+                onChanged: (v) => setState(() => specializedSubject = v ?? ''),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(decoration: const InputDecoration(labelText: 'البحث في رؤوس الموضوعات', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()), onChanged: (v) => setState(() => subjectQuery = v.trim())),
+            Wrap(spacing: 6, children: additionalSubjects.map((x) => InputChip(label: Text(x), onDeleted: () => setState(() => additionalSubjects.remove(x)))).toList()),
+            SizedBox(height: 200, child: ListView(children: available.map((x) => CheckboxListTile(title: Text(x), value: additionalSubjects.contains(x), onChanged: (v) => setState(() { if (v == true) { additionalSubjects.add(x); } else { additionalSubjects.remove(x); } }))).toList())),
+            Row(children: [
+              Expanded(child: TextField(controller: subjectInput, decoration: const InputDecoration(labelText: 'إضافة موضوع آخر'))),
+              IconButton(icon: const Icon(Icons.add), onPressed: () {
+                final v = subjectClean(subjectInput.text);
+                if (subjectValidHeading(v)) setState(() { additionalSubjects.add(v); subjectInput.clear(); });
+              }),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void saveChanges(bool ar) {
+    if (!subjectApproved(ar)) return;
+    final updated = buildRecord();
+    widget.record
+      ..clear()
+      ..addAll(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(ar, 'MARC changes saved.', 'تم حفظ تعديلات MARC.'),
+        ),
+      ),
+    );
+  }
+
+  void backToMainMenu() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  void dispose() {
+    subjectInput.dispose();
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(ar, 'Review & Edit MARC 21', 'مراجعة وتعديل MARC 21'),
+          ),
+          actions: [
+            IconButton(
+              tooltip: tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+              onPressed: backToMainMenu,
+              icon: const Icon(Icons.home_outlined),
+            ),
+            LanguageButton(isArabic: ar),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final editor = Column(
+                  children: [
+                    Card(
+                      color: const Color(0xFFF1F5FF),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Row(children: [
+                          const Icon(Icons.edit_note, color: Color(0xFF4338CA)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(
+                            tr(ar, 'EDITABLE MARC RECORD', 'تسجيلة MARC القابلة للتعديل'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w900, fontSize: 17),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.fact_check_outlined, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                ar,
+                                'Review the populated MARC fields below. Empty fields are hidden to keep the screen clean.',
+                                'راجع حقول MARC المعبأة أدناه. تم إخفاء الحقول الفارغة للحفاظ على وضوح الشاشة.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          showEmptyFields = !showEmptyFields;
+                        });
+                      },
+                      icon: Icon(
+                        showEmptyFields
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      label: Text(
+                        showEmptyFields
+                            ? tr(ar, 'Hide Empty MARC Fields', 'إخفاء حقول MARC الفارغة')
+                            : tr(ar, 'Show Empty MARC Fields', 'إظهار حقول MARC الفارغة'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (arabicSubjectRecord) subjectPanel(ar),
+                  for (final f in fields)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label(f, ar),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: controllers[f],
+                                onChanged: (value) {
+                                  if (f == 'field_082' || f == 'field_041' || f == 'field_245') {
+                                    setState(() {
+                                      if (arabicSubjectRecord && legalGroup != null) {
+                                        mainSubject = 'القانون';
+                                        if (!subjectLegal[legalGroup]!.contains(specializedSubject)) specializedSubject = '';
+                                      }
+                                    });
+                                  }
+                                },
+                                minLines: repeatable.contains(f) ? 2 : 1,
+                                maxLines: null,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => addField(ar),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: Text(
+                        tr(ar, '+ Add MARC Field', '+ إضافة حقل MARC'),
+                      ),
+                    ),
+                  ),
+                  if (customFields.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (int i = 0; i < customFields.length; i++)
+                      Card(
+                        child: ListTile(
+                          title: Text(
+                            '${customFields[i].tag} ${customFields[i].indicators}',
+                          ),
+                          subtitle: SelectableText(customFields[i].value),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                setState(() => customFields.removeAt(i)),
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveChanges(ar),
+                      icon: const Icon(Icons.save_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(tr(ar, 'Save Changes', 'حفظ التعديلات')),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        if (!subjectApproved(ar)) return;
+                        Navigator.pop(
+                          context,
+                          ReviewResult(
+                            record: buildRecord(),
+                            approved: true,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(
+                            ar,
+                            'Approve MARC Record',
+                            'اعتماد تسجيلة MARC',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: backToMainMenu,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(
+                        tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+                final preview = BookReviewPreviewPane(
+                  arabic: ar,
+                  controllers: controllers,
+                  cover: widget.previewImage,
+                );
+                if (constraints.maxWidth >= 1020) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 415, child: preview),
+                      const SizedBox(width: 20),
+                      Expanded(child: editor),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  preview,
+                  const SizedBox(height: 20),
+                  editor,
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _message = 'Please enter email and password.';
+      });
+      return;
+    }
+
+    if (password.length < 8) {
+      setState(() {
+        _message = 'Password must be at least 8 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      if (_isLogin) {
+  // 1. Authenticate email + password
+  final authResponse =
+      await Supabase.instance.client.auth.signInWithPassword(
+    email: email,
+    password: password,
+  );
+
+  final user = authResponse.user;
+
+  if (user == null) {
+    throw Exception('Unable to authenticate this account.');
+  }
+
+  // 2. Read approval status from user_profiles
+  final profile = await Supabase.instance.client
+      .from('user_profiles')
+      .select('account_status, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+  if (profile == null) {
+    await Supabase.instance.client.auth.signOut();
+    throw Exception(
+      'User profile was not found. Please contact the administrator.',
+    );
+  }
+
+  final accountStatus =
+      (profile['account_status'] ?? '').toString().toLowerCase();
+
+  // 3. Block accounts that have not been approved
+  if (accountStatus == 'pending') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration is awaiting administrator approval.',
+    );
+  }
+
+  if (accountStatus == 'rejected') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration request has been rejected. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus == 'suspended') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your account has been suspended. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus != 'active' &&
+    accountStatus != 'approved') {
+  await Supabase.instance.client.auth.signOut();
+
+  throw Exception(
+    'Your account is not authorized to access this system.',
+  );
+}
+
+  // 4. Only approved accounts reach here
+  if (!mounted) return;
+
+  setState(() {
+    _message = 'Signed in successfully.';
+  });
+
+  Navigator.pop(context);
+} else {
+  final response = await Supabase.instance.client.auth.signUp(
+    email: email,
+    password: password,
+  );
+
+  final newUser = response.user;
+
+  if (newUser == null) {
+    throw Exception(
+      'Unable to create the account. Please try again.',
+    );
+  }
+
+  // If Supabase automatically created a session,
+  // immediately sign the new user out.
+  // The user must first be approved by an administrator.
+  if (response.session != null) {
+    await Supabase.instance.client.auth.signOut();
+  }
+
+  if (!mounted) return;
+
+  setState(() {
+    if (response.session == null) {
+      _message =
+          'Registration submitted successfully. '
+          'Please confirm your email if required. '
+          'Your account is awaiting administrator approval.';
+    } else {
+      _message =
+          'Registration submitted successfully. '
+          'Your account is awaiting administrator approval.';
+    }
+  });
+}
+    } on AuthException catch (e) {
+      setState(() {
+        _message = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _message = 'Something went wrong. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(
+            ar,
+            _isLogin ? 'Sign In' : 'Create Account',
+            _isLogin ? 'تسجيل الدخول' : 'إنشاء حساب',
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 460,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Welcome Back'
+                            : 'Create Your Create Your MARC AI Account',
+                        _isLogin
+                            ? 'مرحباً بعودتك'
+                            : 'إنشاء حساب MARC AI',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Sign in to access the MARC AI Assistant.'
+                            : 'Create an account to receive your free trial.',
+                        _isLogin
+                            ? 'سجل الدخول للوصول إلى مساعد MARC الذكي.'
+                            : 'أنشئ حساباً للحصول على التجربة المجانية.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Email',
+                          'البريد الإلكتروني',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.email_outlined),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Password',
+                          'كلمة المرور',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.lock_outline),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_message != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius:
+                              BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton(
+                      onPressed:
+                          _loading ? null : _submit,
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                tr(
+                                  ar,
+                                  _isLogin
+                                      ? 'Sign In'
+                                      : 'Create Account',
+                                  _isLogin
+                                      ? 'تسجيل الدخول'
+                                      : 'إنشاء حساب',
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isLogin =
+                                    !_isLogin;
+                                _message = null;
+                              });
+                            },
+                      child: Text(
+                        tr(
+                          ar,
+                          _isLogin
+                              ? 'New user? Create an account'
+                              : 'Already have an account? Sign in',
+                          _isLogin
+                              ? 'مستخدم جديد؟ أنشئ حساباً'
+                              : 'لديك حساب بالفعل؟ سجل الدخول',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        'Free trial: 3 MARC records per registered account.',
+                        'التجربة المجانية: 3 سجلات MARC لكل حساب مسجل.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(ar, 'My Account', 'حسابي'),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 520,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.account_circle_outlined,
+                      size: 72,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      tr(ar, 'MARC AI Account', 'حساب MARC AI'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    ListTile(
+                      leading: const Icon(Icons.email_outlined),
+                      title: Text(
+                        tr(ar, 'Email', 'البريد الإلكتروني'),
+                      ),
+                      subtitle: Text(
+                        user?.email ?? '-',
+                      ),
+                    ),
+
+                    const Divider(),
+
+                    
+FutureBuilder<Map<String, dynamic>>(
+  future: () async {
+    final currentUser =
+        Supabase.instance.client.auth.currentUser;
+
+    if (currentUser == null) {
+      return <String, dynamic>{
+        'role': 'user',
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    // Get role
+    final profile = await Supabase.instance.client
+        .from('user_profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+    final role =
+        profile?['role']?.toString() ?? 'user';
+
+    // Super Admin
+    if (role == 'super_admin') {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'Administrator',
+        'used': 0,
+        'remaining': null,
+        'unlimited': true,
+      };
+    }
+
+    // Get active subscription
+    final subscription =
+        await Supabase.instance.client
+            .from('user_subscriptions')
+            .select(
+              'package_id, records_used',
+            )
+            .eq('user_id', currentUser.id)
+            .eq('active', true)
+            .maybeSingle();
+
+    if (subscription == null) {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    final packageId =
+        subscription['package_id'];
+
+    final used =
+        (subscription['records_used'] ?? 0) as int;
+
+    // Get assigned package
+    final package =
+        await Supabase.instance.client
+            .from('packages')
+            .select()
+            .eq('id', packageId)
+            .maybeSingle();
+
+    final packageName =
+        package?['name']?.toString() ??
+        package?['code']?.toString().toUpperCase() ??
+        'Package';
+
+    final unlimited =
+        package?['unlimited'] == true;
+
+    final dynamic limitValue =
+        package?['record_limit'] ??
+        package?['records_limit'] ??
+        package?['marc_limit'];
+
+    final int limit =
+        limitValue is int
+            ? limitValue
+            : int.tryParse(
+                  limitValue?.toString() ?? '',
+                ) ??
+                0;
+
+    final remaining =
+        unlimited
+            ? null
+            : (limit - used < 0
+                ? 0
+                : limit - used);
+
+    return <String, dynamic>{
+      'role': role,
+      'package_name': packageName,
+      'used': used,
+      'remaining': remaining,
+      'unlimited': unlimited,
+    };
+  }(),
+
+  builder: (context, snapshot) {
+    if (snapshot.connectionState ==
+        ConnectionState.waiting) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final data =
+        snapshot.data ??
+        <String, dynamic>{};
+
+    final packageName =
+        data['package_name']?.toString() ??
+        'No package';
+
+    final used =
+        data['used'] ?? 0;
+
+    final unlimited =
+        data['unlimited'] == true;
+
+    final remaining =
+        data['remaining'];
+
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.workspace_premium_outlined,
+          ),
+          title: Text(
+            tr(ar, 'Plan', 'الخطة'),
+          ),
+          subtitle: Text(packageName),
+        ),
+
+        const Divider(),
+
+        ListTile(
+          leading: const Icon(
+            Icons.auto_awesome_outlined,
+          ),
+          title: Text(
+            tr(
+              ar,
+              'MARC Records Access',
+              'صلاحية سجلات MARC',
+            ),
+          ),
+          subtitle: Text(
+            unlimited
+                ? tr(
+                    ar,
+                    'Unlimited MARC records',
+                    'سجلات MARC غير محدودة',
+                  )
+                : tr(
+                    ar,
+                    'Used: $used • Remaining: ${remaining ?? 0}',
+                    'المستخدم: $used • المتبقي: ${remaining ?? 0}',
+                  ),
+          ),
+        ),
+
+        const Divider(),
+      ],
+    );
+  },
+),
+FutureBuilder<Map<String, dynamic>?>(
+  future: Supabase.instance.client
+      .from('user_profiles')
+      .select('role')
+      .eq(
+        'id',
+        Supabase.instance.client.auth.currentUser!.id,
+      )
+      .maybeSingle(),
+  builder: (context, snapshot) {
+    final profile = snapshot.data;
+    final role = profile?['role']?.toString();
+
+    final isAdmin =
+        role == 'admin' ||
+        role == 'super_admin';
+
+    if (!isAdmin) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        ElevatedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const AdminDashboardPage(),
+              ),
+            );
+          },
+          icon: const Icon(
+            Icons.admin_panel_settings_outlined,
+          ),
+          label: Text(
+            tr(
+              ar,
+              'Admin Dashboard',
+              'لوحة تحكم المسؤول',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  },
+),
+
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Supabase.instance.client.auth.signOut();
+
+                        if (!context.mounted) return;
+
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(
+                        tr(ar, 'Sign Out', 'تسجيل الخروج'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AdminDashboardPage extends StatefulWidget {
+  const AdminDashboardPage({super.key});
+
+  @override
+  State<AdminDashboardPage> createState() =>
+      _AdminDashboardPageState();
+}
+
+class _AdminDashboardPageState
+    extends State<AdminDashboardPage> {
+  bool loading = true;
+  String? errorMessage;
+
+  List<Map<String, dynamic>> users = [];
+
+  final List<String> packageCodes = [
+    'free',
+    'basic',
+    'professional',
+    'institutional',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await Supabase.instance.client
+          .rpc('admin_get_users');
+
+      final List<dynamic> data =
+          result as List<dynamic>;
+
+      setState(() {
+        users = data
+            .map(
+              (item) =>
+                  Map<String, dynamic>.from(
+                item as Map,
+              ),
+            )
+            .toList();
+
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> changePackage(
+    Map<String, dynamic> user,
+    String packageCode,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_package',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_package_code':
+              packageCode,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'User package updated successfully.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change package: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> changeStatus(
+    Map<String, dynamic> user,
+    String status,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_status',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_status':
+              status,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'User status changed to $status.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change user status: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget buildUserCard(
+    Map<String, dynamic> user,
+  ) {
+    final bool unlimited =
+        user['unlimited'] == true;
+        final bool isSuperAdmin =
+    user['role']?.toString() == 'super_admin';
+
+    final int used =
+        (user['records_used'] ?? 0) as int;
+
+    final dynamic remaining =
+        user['remaining_records'];
+
+    final String packageName =
+        user['package_name']
+                ?.toString() ??
+            'No package';
+
+    final String packageCode =
+        user['package_code']
+                ?.toString() ??
+            'free';
+
+    final String status =
+        user['account_status']
+                ?.toString() ??
+            'active';
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: Padding(
+        padding:
+            const EdgeInsets.all(
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  child:
+                      Icon(
+                    Icons.person_outline,
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 12,
+                ),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user['email']
+                                ?.toString() ??
+                            '-',
+                        style:
+                            const TextStyle(
+                          fontSize: 17,
+                          fontWeight:
+                              FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 4,
+                      ),
+
+                      Text(
+                        'Role: ${user['role'] ?? 'user'}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                Chip(
+                  label: Text(
+                    status.toUpperCase(),
+                  ),
+                ),
+              ],
+            ),
+
+            const Divider(
+              height: 30,
+            ),
+
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                Text(
+                  'Package: $packageName',
+                ),
+
+                Text(
+                  'Used: $used',
+                ),
+
+                Text(
+                  unlimited
+                      ? 'Remaining: Unlimited'
+                      : 'Remaining: ${remaining ?? 0}',
+                ),
+              ],
+            ),
+
+            const SizedBox(
+              height: 18,
+            ),
+
+            DropdownButtonFormField<String>(
+              value:
+                  packageCodes.contains(
+                packageCode,
+              )
+                      ? packageCode
+                      : 'free',
+              decoration:
+                  const InputDecoration(
+                labelText:
+                    'Assign Package',
+                border:
+                    OutlineInputBorder(),
+              ),
+              items:
+                  packageCodes
+                      .map(
+                        (code) =>
+                            DropdownMenuItem(
+                          value: code,
+                          child: Text(
+                            code.toUpperCase(),
+                          ),
+                        ),
+                      )
+                      .toList(),
+              onChanged: isSuperAdmin
+    ? null
+    : (value) async {
+        if (value == null || value == packageCode) {
+          return;
+        }
+
+        await changePackage(
+          user,
+          value,
+        );
+      },
+            ),
+
+            const SizedBox(
+              height: 14,
+            ),
+
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'active'
+        ? null
+        : () => changeStatus(
+              user,
+              'active',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Activate',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'suspended'
+        ? null
+        : () => changeStatus(
+              user,
+              'suspended',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.pause_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Suspend',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'disabled'
+        ? null
+        : () => changeStatus(
+              user,
+              'disabled',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.block_outlined,
+                  ),
+                  label:
+                      const Text(
+                    'Disable',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text(
+          'MARC AI Admin Dashboard',
+        ),
+        actions: [
+  IconButton(
+    tooltip: 'User Management',
+    icon: const Icon(Icons.manage_accounts_outlined),
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminUserManagementPage(),
+        ),
+      );
+    },
+  ),
+
+  IconButton(
+    tooltip: 'Refresh',
+    onPressed: loadUsers,
+    icon: const Icon(
+      Icons.refresh,
+    ),
+  ),
+],
+      ),
+
+      body:
+          loading
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(),
+                )
+              : errorMessage != null
+                  ? Center(
+                      child:
+                          Padding(
+                        padding:
+                            const EdgeInsets.all(
+                          24,
+                        ),
+                        child:
+                            Text(
+                          errorMessage!,
+                          textAlign:
+                              TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : users.isEmpty
+                      ? const Center(
+                          child:
+                              Text(
+                            'No users found.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding:
+                              const EdgeInsets.all(
+                            18,
+                          ),
+                          itemCount:
+                              users.length,
+                          itemBuilder:
+                              (
+                            context,
+                            index,
+                          ) {
+                            return buildUserCard(
+                              users[index],
+                            );
+                          },
+                        ),
+    );
+  }
+}
+class AdminUserManagementPage extends StatefulWidget {
+  const AdminUserManagementPage({super.key});
+
+  @override
+  State<AdminUserManagementPage> createState() =>
+      _AdminUserManagementPageState();
+}
+
+class _AdminUserManagementPageState
+    extends State<AdminUserManagementPage> {
+  bool loading = true;
+  String? error;
+  List<Map<String, dynamic>> users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    try {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+
+      final result =
+          await Supabase.instance.client.rpc('admin_list_users');
+
+      final data = List<Map<String, dynamic>>.from(result as List);
+
+      if (!mounted) return;
+
+      setState(() {
+        users = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  Future<void> changeStatus(
+    String userId,
+    String newStatus,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_account_status',
+        params: {
+          'target_user_id': userId,
+          'new_status': newStatus,
+        },
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update user: $e'),
+        ),
+      );
+    }
+  }
+
+  String readableStatus(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending approval';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return status;
+    }
+  }
+
+  Widget buildActions(Map<String, dynamic> user) {
+    final id = user['id'].toString();
+    final status = user['account_status']?.toString() ?? '';
+
+    if (status == 'pending') {
+      return Wrap(
+        spacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: () => changeStatus(id, 'approved'),
+            child: const Text('Approve'),
+          ),
+          OutlinedButton(
+            onPressed: () => changeStatus(id, 'rejected'),
+            child: const Text('Reject'),
+          ),
+        ],
+      );
+    }
+
+    if (status == 'approved') {
+      return OutlinedButton(
+        onPressed: () => changeStatus(id, 'suspended'),
+        child: const Text('Suspend'),
+      );
+    }
+
+    if (status == 'suspended' || status == 'rejected') {
+      return ElevatedButton(
+        onPressed: () => changeStatus(id, 'approved'),
+        child: const Text('Reactivate'),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            onPressed: loadUsers,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+
+                    final email =
+                        user['email']?.toString() ?? 'No email';
+
+                    final role =
+                        user['role']?.toString() ?? 'user';
+
+                    final status =
+                        user['account_status']?.toString() ?? '';
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.center,
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            const SizedBox(width: 16),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Role: $role',
+                                  ),
+                                  Text(
+                                    'Status: ${readableStatus(status)}',
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            buildActions(user),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+), '');
+bool subjectValidHeading(String value) => value.isNotEmpty && value.length <= 250 && !value.contains('\n') && !value.contains('\r') && !value.contains(r'
+  final List<Map<String, dynamic>> records;
+  final String backendBaseUrl;
+  final String Function(Map<String, dynamic>) recordTitle;
+  final String Function(Map<String, dynamic>) recordAuthor;
+  final VoidCallback onCartChanged;
+
+  const MarcCartPage({
+    super.key,
+    required this.records,
+    required this.backendBaseUrl,
+    required this.recordTitle,
+    required this.recordAuthor,
+    required this.onCartChanged,
+  });
+
+  @override
+  State<MarcCartPage> createState() => _MarcCartPageState();
+}
+
+class _MarcCartPageState extends State<MarcCartPage> {
+  bool exporting = false;
+
+  void showMessage(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> exportAll(bool ar) async {
+    if (widget.records.isEmpty) return;
+
+    final count = widget.records.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          tr(
+            ar,
+            'Download Master MARC Excel',
+            'تنزيل ملف Excel الرئيسي لـ MARC',
+          ),
+        ),
+        content: Text(
+          tr(
+            ar,
+            'Create one Excel workbook containing all $count approved record(s)? The cart will be cleared after successful download.',
+            'هل تريد إنشاء ملف Excel واحد يحتوي على جميع التسجيلات المعتمدة وعددها $count؟ سيتم تفريغ السلة بعد نجاح التنزيل.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(ar, 'Download Excel', 'تنزيل Excel')),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    setState(() => exporting = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'records': widget.records}),
+      );
+
+      if (response.statusCode != 200) {
+        showMessage(
+          tr(ar, 'Unable to create Excel workbook.', 'تعذر إنشاء ملف Excel.'),
+        );
+        return;
+      }
+
+      String filename = 'DPA_MARC_Master.xlsx';
+      final disposition = response.headers['content-disposition'];
+      if (disposition != null) {
+        final match =
+            RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match?.group(1) != null) filename = match!.group(1)!;
+      }
+
+      final Uint8List bytes = response.bodyBytes;
+      final blob = web.Blob(
+        <JSAny>[bytes.toJS].toJS,
+        web.BlobPropertyBag(
+          type:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      );
+      final objectUrl = web.URL.createObjectURL(blob);
+      final anchor = web.HTMLAnchorElement();
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      web.document.body?.appendChild(anchor);
+      anchor.click();
+      anchor.parentNode?.removeChild(anchor);
+      web.URL.revokeObjectURL(objectUrl);
+
+      setState(() => widget.records.clear());
+      widget.onCartChanged();
+    } catch (e) {
+      showMessage(tr(ar, 'Export error: $e', 'خطأ في التصدير: $e'));
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(tr(ar, 'Master MARC Cart', 'سلة MARC الرئيسية')),
+          actions: [LanguageButton(isArabic: ar)],
+        ),
+        body: widget.records.isEmpty
+            ? Center(
+                child: Text(
+                  tr(ar, 'Master MARC Cart is empty', 'سلة MARC الرئيسية فارغة'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: widget.records.length,
+                      itemBuilder: (_, i) {
+                        final record = widget.records[i];
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(child: Text('${i + 1}')),
+                            title: Text(widget.recordTitle(record)),
+                            subtitle: Text(widget.recordAuthor(record)),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                setState(() => widget.records.removeAt(i));
+                                widget.onCartChanged();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: exporting ? null : () => exportAll(ar),
+                          icon: exporting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          label: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              tr(
+                                ar,
+                                'Download All ${widget.records.length} Records as Excel',
+                                'تنزيل جميع التسجيلات وعددها ${widget.records.length} كملف Excel',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// REVIEW PAGE
+// ============================================================
+
+class MarcReviewPage extends StatefulWidget {
+  final Map<String, dynamic> record;
+  final Uint8List? previewImage;
+  const MarcReviewPage({
+    super.key,
+    required this.record,
+    this.previewImage,
+  });
+
+  @override
+  State<MarcReviewPage> createState() => _MarcReviewPageState();
+}
+
+class _MarcReviewPageState extends State<MarcReviewPage> {
+  final Map<String, TextEditingController> controllers = {};
+  final List<CustomMarcField> customFields = [];
+  bool showEmptyFields = false;
+
+  final fields = [
+    'field_020',
+    'field_041',
+    'field_050',
+    'field_082',
+    'field_100',
+    'field_110',
+    'field_245',
+    'field_250',
+    'field_264',
+    'field_300',
+    'field_490',
+    'field_500',
+    'field_502',
+    'field_504',
+    'field_505',
+    'field_520',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+    'field_949',
+  ];
+
+  final repeatable = {
+    'field_020',
+    'field_500',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+  };
+
+  String label(String f, bool ar) {
+    final map = {
+      'field_020': tr(ar, '020 — ISBN', '020 — الرقم الدولي المعياري للكتاب'),
+      'field_041': tr(ar, '041 — Language', '041 — اللغة'),
+      'field_050': tr(
+        ar,
+        '050 — LC Classification',
+        '050 — تصنيف مكتبة الكونغرس',
+      ),
+      'field_082': tr(
+        ar,
+        '082 — Dewey Decimal Classification',
+        '082 — تصنيف ديوي العشري',
+      ),
+      'field_100': tr(ar, '100 — Main Author', '100 — المؤلف الرئيسي'),
+      'field_110': tr(
+        ar,
+        '110 — Corporate Main Entry',
+        '110 — المدخل الرئيسي للهيئة',
+      ),
+      'field_245': tr(
+        ar,
+        '245 — Title & Statement of Responsibility',
+        '245 — العنوان وبيان المسؤولية',
+      ),
+      'field_250': tr(ar, '250 — Edition', '250 — الطبعة'),
+      'field_264': tr(
+        ar,
+        '264 — Publication / Production',
+        '264 — النشر / الإنتاج',
+      ),
+      'field_300': tr(
+        ar,
+        '300 — Physical Description',
+        '300 — الوصف المادي',
+      ),
+      'field_490': tr(ar, '490 — Series', '490 — السلسلة'),
+      'field_500': tr(ar, '500 — General Notes', '500 — الملاحظات العامة'),
+      'field_502': tr(
+        ar,
+        '502 — Thesis / Dissertation Note',
+        '502 — ملاحظة الرسالة / الأطروحة',
+      ),
+      'field_504': tr(
+        ar,
+        '504 — Bibliographical References / Index',
+        '504 — المراجع الببليوجرافية / الكشاف',
+        
+      ),
+      
+'field_520': tr(
+  ar,
+  '520 – Summary / Abstract',
+  '520 – الملخص / المستخلص',
+),
+      'field_505': tr(ar, '505 — Contents Note', '505 — ملاحظة المحتويات'),
+      'field_600': tr(
+        ar,
+        '600 — Personal Name Subjects',
+        '600 — رؤوس موضوعات أسماء الأشخاص',
+      ),
+      'field_610': tr(
+        ar,
+        '610 — Corporate Name Subjects',
+        '610 — رؤوس موضوعات أسماء الهيئات',
+      ),
+      'field_650': tr(ar, '650 — Topical Subjects', '650 — رؤوس الموضوعات'),
+      'field_651': tr(
+        ar,
+        '651 — Geographic Subjects',
+        '651 — الموضوعات الجغرافية',
+      ),
+      'field_700': tr(
+        ar,
+        '700 — Added Personal Entries',
+        '700 — المداخل الإضافية للأشخاص',
+      ),
+      'field_710': tr(
+        ar,
+        '710 — Added Corporate Entries',
+        '710 — المداخل الإضافية للهيئات',
+      ),
+      'field_856': tr(
+        ar,
+        '856 — Electronic Access',
+        '856 — الوصول الإلكتروني',
+      ),
+      'field_949': tr(ar, '949 — Local Call Number', '949 — رقم الاستدعاء المحلي'),
+    };
+    return map[f] ?? f;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final f in fields) {
+      final v = widget.record[f];
+      controllers[f] = TextEditingController(
+        text: v is List ? v.join('\n') : (v?.toString() ?? ''),
+      );
+    }
+    final custom = widget.record['custom_fields'];
+    if (custom is List) {
+      for (final item in custom) {
+        if (item is Map) {
+          customFields.add(
+            CustomMarcField.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+  }
+
+  Map<String, dynamic> buildRecord() {
+    final updated = Map<String, dynamic>.from(widget.record);
+    for (final f in fields) {
+      final text = controllers[f]!.text.trim();
+      updated[f] = repeatable.contains(f)
+          ? (text.isEmpty
+              ? []
+              : text
+                  .split('\n')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList())
+          : (text.isEmpty ? null : text);
+    }
+    updated['custom_fields'] =
+        customFields.map((e) => e.toJson()).toList();
+    return updated;
+  }
+
+  Future<void> addField(bool ar) async {
+    final tag = TextEditingController();
+    final ind = TextEditingController(text: '##');
+    final val = TextEditingController();
+
+    final result = await showDialog<CustomMarcField>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(ar, 'Add MARC Field', 'إضافة حقل MARC')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tag,
+              maxLength: 3,
+              decoration: const InputDecoration(
+                labelText: 'MARC Tag',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ind,
+              maxLength: 2,
+              decoration: const InputDecoration(
+                labelText: 'Indicators',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: val,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Subfields / Value',
+                hintText: r'$a Local note.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!RegExp(r'^\d{3}$').hasMatch(tag.text.trim()) ||
+                  val.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                context,
+                CustomMarcField(
+                  tag: tag.text.trim(),
+                  indicators:
+                      ind.text.trim().isEmpty ? '##' : ind.text.trim(),
+                  value: val.text.trim(),
+                ),
+              );
+            },
+            child: Text(tr(ar, 'Add Field', 'إضافة الحقل')),
+          ),
+        ],
+      ),
+    );
+
+    tag.dispose();
+    ind.dispose();
+    val.dispose();
+
+    if (result != null) setState(() => customFields.add(result));
+  }
+
+  void saveChanges(bool ar) {
+    final updated = buildRecord();
+    widget.record
+      ..clear()
+      ..addAll(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(ar, 'MARC changes saved.', 'تم حفظ تعديلات MARC.'),
+        ),
+      ),
+    );
+  }
+
+  void backToMainMenu() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(ar, 'Review & Edit MARC 21', 'مراجعة وتعديل MARC 21'),
+          ),
+          actions: [
+            IconButton(
+              tooltip: tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+              onPressed: backToMainMenu,
+              icon: const Icon(Icons.home_outlined),
+            ),
+            LanguageButton(isArabic: ar),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final editor = Column(
+                  children: [
+                    Card(
+                      color: const Color(0xFFF1F5FF),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Row(children: [
+                          const Icon(Icons.edit_note, color: Color(0xFF4338CA)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(
+                            tr(ar, 'EDITABLE MARC RECORD', 'تسجيلة MARC القابلة للتعديل'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w900, fontSize: 17),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.fact_check_outlined, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                ar,
+                                'Review the populated MARC fields below. Empty fields are hidden to keep the screen clean.',
+                                'راجع حقول MARC المعبأة أدناه. تم إخفاء الحقول الفارغة للحفاظ على وضوح الشاشة.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          showEmptyFields = !showEmptyFields;
+                        });
+                      },
+                      icon: Icon(
+                        showEmptyFields
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      label: Text(
+                        showEmptyFields
+                            ? tr(ar, 'Hide Empty MARC Fields', 'إخفاء حقول MARC الفارغة')
+                            : tr(ar, 'Show Empty MARC Fields', 'إظهار حقول MARC الفارغة'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final f in fields)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label(f, ar),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: controllers[f],
+                                minLines: repeatable.contains(f) ? 2 : 1,
+                                maxLines: null,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => addField(ar),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: Text(
+                        tr(ar, '+ Add MARC Field', '+ إضافة حقل MARC'),
+                      ),
+                    ),
+                  ),
+                  if (customFields.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (int i = 0; i < customFields.length; i++)
+                      Card(
+                        child: ListTile(
+                          title: Text(
+                            '${customFields[i].tag} ${customFields[i].indicators}',
+                          ),
+                          subtitle: SelectableText(customFields[i].value),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                setState(() => customFields.removeAt(i)),
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveChanges(ar),
+                      icon: const Icon(Icons.save_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(tr(ar, 'Save Changes', 'حفظ التعديلات')),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(
+                          context,
+                          ReviewResult(
+                            record: buildRecord(),
+                            approved: true,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(
+                            ar,
+                            'Approve MARC Record',
+                            'اعتماد تسجيلة MARC',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: backToMainMenu,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(
+                        tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+                final preview = BookReviewPreviewPane(
+                  arabic: ar,
+                  controllers: controllers,
+                  cover: widget.previewImage,
+                );
+                if (constraints.maxWidth >= 1020) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 415, child: preview),
+                      const SizedBox(width: 20),
+                      Expanded(child: editor),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  preview,
+                  const SizedBox(height: 20),
+                  editor,
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _message = 'Please enter email and password.';
+      });
+      return;
+    }
+
+    if (password.length < 8) {
+      setState(() {
+        _message = 'Password must be at least 8 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      if (_isLogin) {
+  // 1. Authenticate email + password
+  final authResponse =
+      await Supabase.instance.client.auth.signInWithPassword(
+    email: email,
+    password: password,
+  );
+
+  final user = authResponse.user;
+
+  if (user == null) {
+    throw Exception('Unable to authenticate this account.');
+  }
+
+  // 2. Read approval status from user_profiles
+  final profile = await Supabase.instance.client
+      .from('user_profiles')
+      .select('account_status, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+  if (profile == null) {
+    await Supabase.instance.client.auth.signOut();
+    throw Exception(
+      'User profile was not found. Please contact the administrator.',
+    );
+  }
+
+  final accountStatus =
+      (profile['account_status'] ?? '').toString().toLowerCase();
+
+  // 3. Block accounts that have not been approved
+  if (accountStatus == 'pending') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration is awaiting administrator approval.',
+    );
+  }
+
+  if (accountStatus == 'rejected') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration request has been rejected. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus == 'suspended') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your account has been suspended. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus != 'active' &&
+    accountStatus != 'approved') {
+  await Supabase.instance.client.auth.signOut();
+
+  throw Exception(
+    'Your account is not authorized to access this system.',
+  );
+}
+
+  // 4. Only approved accounts reach here
+  if (!mounted) return;
+
+  setState(() {
+    _message = 'Signed in successfully.';
+  });
+
+  Navigator.pop(context);
+} else {
+  final response = await Supabase.instance.client.auth.signUp(
+    email: email,
+    password: password,
+  );
+
+  final newUser = response.user;
+
+  if (newUser == null) {
+    throw Exception(
+      'Unable to create the account. Please try again.',
+    );
+  }
+
+  // If Supabase automatically created a session,
+  // immediately sign the new user out.
+  // The user must first be approved by an administrator.
+  if (response.session != null) {
+    await Supabase.instance.client.auth.signOut();
+  }
+
+  if (!mounted) return;
+
+  setState(() {
+    if (response.session == null) {
+      _message =
+          'Registration submitted successfully. '
+          'Please confirm your email if required. '
+          'Your account is awaiting administrator approval.';
+    } else {
+      _message =
+          'Registration submitted successfully. '
+          'Your account is awaiting administrator approval.';
+    }
+  });
+}
+    } on AuthException catch (e) {
+      setState(() {
+        _message = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _message = 'Something went wrong. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(
+            ar,
+            _isLogin ? 'Sign In' : 'Create Account',
+            _isLogin ? 'تسجيل الدخول' : 'إنشاء حساب',
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 460,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Welcome Back'
+                            : 'Create Your Create Your MARC AI Account',
+                        _isLogin
+                            ? 'مرحباً بعودتك'
+                            : 'إنشاء حساب MARC AI',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Sign in to access the MARC AI Assistant.'
+                            : 'Create an account to receive your free trial.',
+                        _isLogin
+                            ? 'سجل الدخول للوصول إلى مساعد MARC الذكي.'
+                            : 'أنشئ حساباً للحصول على التجربة المجانية.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Email',
+                          'البريد الإلكتروني',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.email_outlined),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Password',
+                          'كلمة المرور',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.lock_outline),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_message != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius:
+                              BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton(
+                      onPressed:
+                          _loading ? null : _submit,
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                tr(
+                                  ar,
+                                  _isLogin
+                                      ? 'Sign In'
+                                      : 'Create Account',
+                                  _isLogin
+                                      ? 'تسجيل الدخول'
+                                      : 'إنشاء حساب',
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isLogin =
+                                    !_isLogin;
+                                _message = null;
+                              });
+                            },
+                      child: Text(
+                        tr(
+                          ar,
+                          _isLogin
+                              ? 'New user? Create an account'
+                              : 'Already have an account? Sign in',
+                          _isLogin
+                              ? 'مستخدم جديد؟ أنشئ حساباً'
+                              : 'لديك حساب بالفعل؟ سجل الدخول',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        'Free trial: 3 MARC records per registered account.',
+                        'التجربة المجانية: 3 سجلات MARC لكل حساب مسجل.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(ar, 'My Account', 'حسابي'),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 520,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.account_circle_outlined,
+                      size: 72,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      tr(ar, 'MARC AI Account', 'حساب MARC AI'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    ListTile(
+                      leading: const Icon(Icons.email_outlined),
+                      title: Text(
+                        tr(ar, 'Email', 'البريد الإلكتروني'),
+                      ),
+                      subtitle: Text(
+                        user?.email ?? '-',
+                      ),
+                    ),
+
+                    const Divider(),
+
+                    
+FutureBuilder<Map<String, dynamic>>(
+  future: () async {
+    final currentUser =
+        Supabase.instance.client.auth.currentUser;
+
+    if (currentUser == null) {
+      return <String, dynamic>{
+        'role': 'user',
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    // Get role
+    final profile = await Supabase.instance.client
+        .from('user_profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+    final role =
+        profile?['role']?.toString() ?? 'user';
+
+    // Super Admin
+    if (role == 'super_admin') {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'Administrator',
+        'used': 0,
+        'remaining': null,
+        'unlimited': true,
+      };
+    }
+
+    // Get active subscription
+    final subscription =
+        await Supabase.instance.client
+            .from('user_subscriptions')
+            .select(
+              'package_id, records_used',
+            )
+            .eq('user_id', currentUser.id)
+            .eq('active', true)
+            .maybeSingle();
+
+    if (subscription == null) {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    final packageId =
+        subscription['package_id'];
+
+    final used =
+        (subscription['records_used'] ?? 0) as int;
+
+    // Get assigned package
+    final package =
+        await Supabase.instance.client
+            .from('packages')
+            .select()
+            .eq('id', packageId)
+            .maybeSingle();
+
+    final packageName =
+        package?['name']?.toString() ??
+        package?['code']?.toString().toUpperCase() ??
+        'Package';
+
+    final unlimited =
+        package?['unlimited'] == true;
+
+    final dynamic limitValue =
+        package?['record_limit'] ??
+        package?['records_limit'] ??
+        package?['marc_limit'];
+
+    final int limit =
+        limitValue is int
+            ? limitValue
+            : int.tryParse(
+                  limitValue?.toString() ?? '',
+                ) ??
+                0;
+
+    final remaining =
+        unlimited
+            ? null
+            : (limit - used < 0
+                ? 0
+                : limit - used);
+
+    return <String, dynamic>{
+      'role': role,
+      'package_name': packageName,
+      'used': used,
+      'remaining': remaining,
+      'unlimited': unlimited,
+    };
+  }(),
+
+  builder: (context, snapshot) {
+    if (snapshot.connectionState ==
+        ConnectionState.waiting) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final data =
+        snapshot.data ??
+        <String, dynamic>{};
+
+    final packageName =
+        data['package_name']?.toString() ??
+        'No package';
+
+    final used =
+        data['used'] ?? 0;
+
+    final unlimited =
+        data['unlimited'] == true;
+
+    final remaining =
+        data['remaining'];
+
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.workspace_premium_outlined,
+          ),
+          title: Text(
+            tr(ar, 'Plan', 'الخطة'),
+          ),
+          subtitle: Text(packageName),
+        ),
+
+        const Divider(),
+
+        ListTile(
+          leading: const Icon(
+            Icons.auto_awesome_outlined,
+          ),
+          title: Text(
+            tr(
+              ar,
+              'MARC Records Access',
+              'صلاحية سجلات MARC',
+            ),
+          ),
+          subtitle: Text(
+            unlimited
+                ? tr(
+                    ar,
+                    'Unlimited MARC records',
+                    'سجلات MARC غير محدودة',
+                  )
+                : tr(
+                    ar,
+                    'Used: $used • Remaining: ${remaining ?? 0}',
+                    'المستخدم: $used • المتبقي: ${remaining ?? 0}',
+                  ),
+          ),
+        ),
+
+        const Divider(),
+      ],
+    );
+  },
+),
+FutureBuilder<Map<String, dynamic>?>(
+  future: Supabase.instance.client
+      .from('user_profiles')
+      .select('role')
+      .eq(
+        'id',
+        Supabase.instance.client.auth.currentUser!.id,
+      )
+      .maybeSingle(),
+  builder: (context, snapshot) {
+    final profile = snapshot.data;
+    final role = profile?['role']?.toString();
+
+    final isAdmin =
+        role == 'admin' ||
+        role == 'super_admin';
+
+    if (!isAdmin) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        ElevatedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const AdminDashboardPage(),
+              ),
+            );
+          },
+          icon: const Icon(
+            Icons.admin_panel_settings_outlined,
+          ),
+          label: Text(
+            tr(
+              ar,
+              'Admin Dashboard',
+              'لوحة تحكم المسؤول',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  },
+),
+
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Supabase.instance.client.auth.signOut();
+
+                        if (!context.mounted) return;
+
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(
+                        tr(ar, 'Sign Out', 'تسجيل الخروج'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AdminDashboardPage extends StatefulWidget {
+  const AdminDashboardPage({super.key});
+
+  @override
+  State<AdminDashboardPage> createState() =>
+      _AdminDashboardPageState();
+}
+
+class _AdminDashboardPageState
+    extends State<AdminDashboardPage> {
+  bool loading = true;
+  String? errorMessage;
+
+  List<Map<String, dynamic>> users = [];
+
+  final List<String> packageCodes = [
+    'free',
+    'basic',
+    'professional',
+    'institutional',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await Supabase.instance.client
+          .rpc('admin_get_users');
+
+      final List<dynamic> data =
+          result as List<dynamic>;
+
+      setState(() {
+        users = data
+            .map(
+              (item) =>
+                  Map<String, dynamic>.from(
+                item as Map,
+              ),
+            )
+            .toList();
+
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> changePackage(
+    Map<String, dynamic> user,
+    String packageCode,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_package',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_package_code':
+              packageCode,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'User package updated successfully.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change package: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> changeStatus(
+    Map<String, dynamic> user,
+    String status,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_status',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_status':
+              status,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'User status changed to $status.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change user status: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget buildUserCard(
+    Map<String, dynamic> user,
+  ) {
+    final bool unlimited =
+        user['unlimited'] == true;
+        final bool isSuperAdmin =
+    user['role']?.toString() == 'super_admin';
+
+    final int used =
+        (user['records_used'] ?? 0) as int;
+
+    final dynamic remaining =
+        user['remaining_records'];
+
+    final String packageName =
+        user['package_name']
+                ?.toString() ??
+            'No package';
+
+    final String packageCode =
+        user['package_code']
+                ?.toString() ??
+            'free';
+
+    final String status =
+        user['account_status']
+                ?.toString() ??
+            'active';
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: Padding(
+        padding:
+            const EdgeInsets.all(
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  child:
+                      Icon(
+                    Icons.person_outline,
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 12,
+                ),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user['email']
+                                ?.toString() ??
+                            '-',
+                        style:
+                            const TextStyle(
+                          fontSize: 17,
+                          fontWeight:
+                              FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 4,
+                      ),
+
+                      Text(
+                        'Role: ${user['role'] ?? 'user'}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                Chip(
+                  label: Text(
+                    status.toUpperCase(),
+                  ),
+                ),
+              ],
+            ),
+
+            const Divider(
+              height: 30,
+            ),
+
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                Text(
+                  'Package: $packageName',
+                ),
+
+                Text(
+                  'Used: $used',
+                ),
+
+                Text(
+                  unlimited
+                      ? 'Remaining: Unlimited'
+                      : 'Remaining: ${remaining ?? 0}',
+                ),
+              ],
+            ),
+
+            const SizedBox(
+              height: 18,
+            ),
+
+            DropdownButtonFormField<String>(
+              value:
+                  packageCodes.contains(
+                packageCode,
+              )
+                      ? packageCode
+                      : 'free',
+              decoration:
+                  const InputDecoration(
+                labelText:
+                    'Assign Package',
+                border:
+                    OutlineInputBorder(),
+              ),
+              items:
+                  packageCodes
+                      .map(
+                        (code) =>
+                            DropdownMenuItem(
+                          value: code,
+                          child: Text(
+                            code.toUpperCase(),
+                          ),
+                        ),
+                      )
+                      .toList(),
+              onChanged: isSuperAdmin
+    ? null
+    : (value) async {
+        if (value == null || value == packageCode) {
+          return;
+        }
+
+        await changePackage(
+          user,
+          value,
+        );
+      },
+            ),
+
+            const SizedBox(
+              height: 14,
+            ),
+
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'active'
+        ? null
+        : () => changeStatus(
+              user,
+              'active',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Activate',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'suspended'
+        ? null
+        : () => changeStatus(
+              user,
+              'suspended',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.pause_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Suspend',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'disabled'
+        ? null
+        : () => changeStatus(
+              user,
+              'disabled',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.block_outlined,
+                  ),
+                  label:
+                      const Text(
+                    'Disable',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text(
+          'MARC AI Admin Dashboard',
+        ),
+        actions: [
+  IconButton(
+    tooltip: 'User Management',
+    icon: const Icon(Icons.manage_accounts_outlined),
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminUserManagementPage(),
+        ),
+      );
+    },
+  ),
+
+  IconButton(
+    tooltip: 'Refresh',
+    onPressed: loadUsers,
+    icon: const Icon(
+      Icons.refresh,
+    ),
+  ),
+],
+      ),
+
+      body:
+          loading
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(),
+                )
+              : errorMessage != null
+                  ? Center(
+                      child:
+                          Padding(
+                        padding:
+                            const EdgeInsets.all(
+                          24,
+                        ),
+                        child:
+                            Text(
+                          errorMessage!,
+                          textAlign:
+                              TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : users.isEmpty
+                      ? const Center(
+                          child:
+                              Text(
+                            'No users found.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding:
+                              const EdgeInsets.all(
+                            18,
+                          ),
+                          itemCount:
+                              users.length,
+                          itemBuilder:
+                              (
+                            context,
+                            index,
+                          ) {
+                            return buildUserCard(
+                              users[index],
+                            );
+                          },
+                        ),
+    );
+  }
+}
+class AdminUserManagementPage extends StatefulWidget {
+  const AdminUserManagementPage({super.key});
+
+  @override
+  State<AdminUserManagementPage> createState() =>
+      _AdminUserManagementPageState();
+}
+
+class _AdminUserManagementPageState
+    extends State<AdminUserManagementPage> {
+  bool loading = true;
+  String? error;
+  List<Map<String, dynamic>> users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    try {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+
+      final result =
+          await Supabase.instance.client.rpc('admin_list_users');
+
+      final data = List<Map<String, dynamic>>.from(result as List);
+
+      if (!mounted) return;
+
+      setState(() {
+        users = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  Future<void> changeStatus(
+    String userId,
+    String newStatus,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_account_status',
+        params: {
+          'target_user_id': userId,
+          'new_status': newStatus,
+        },
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update user: $e'),
+        ),
+      );
+    }
+  }
+
+  String readableStatus(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending approval';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return status;
+    }
+  }
+
+  Widget buildActions(Map<String, dynamic> user) {
+    final id = user['id'].toString();
+    final status = user['account_status']?.toString() ?? '';
+
+    if (status == 'pending') {
+      return Wrap(
+        spacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: () => changeStatus(id, 'approved'),
+            child: const Text('Approve'),
+          ),
+          OutlinedButton(
+            onPressed: () => changeStatus(id, 'rejected'),
+            child: const Text('Reject'),
+          ),
+        ],
+      );
+    }
+
+    if (status == 'approved') {
+      return OutlinedButton(
+        onPressed: () => changeStatus(id, 'suspended'),
+        child: const Text('Suspend'),
+      );
+    }
+
+    if (status == 'suspended' || status == 'rejected') {
+      return ElevatedButton(
+        onPressed: () => changeStatus(id, 'approved'),
+        child: const Text('Reactivate'),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            onPressed: loadUsers,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+
+                    final email =
+                        user['email']?.toString() ?? 'No email';
+
+                    final role =
+                        user['role']?.toString() ?? 'user';
+
+                    final status =
+                        user['account_status']?.toString() ?? '';
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.center,
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            const SizedBox(width: 16),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Role: $role',
+                                  ),
+                                  Text(
+                                    'Status: ${readableStatus(status)}',
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            buildActions(user),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+) && RegExp(r'[\u0600-\u06ff]').hasMatch(value);
+
+class MarcCartPage extends StatefulWidget {
+  final List<Map<String, dynamic>> records;
+  final String backendBaseUrl;
+  final String Function(Map<String, dynamic>) recordTitle;
+  final String Function(Map<String, dynamic>) recordAuthor;
+  final VoidCallback onCartChanged;
+
+  const MarcCartPage({
+    super.key,
+    required this.records,
+    required this.backendBaseUrl,
+    required this.recordTitle,
+    required this.recordAuthor,
+    required this.onCartChanged,
+  });
+
+  @override
+  State<MarcCartPage> createState() => _MarcCartPageState();
+}
+
+class _MarcCartPageState extends State<MarcCartPage> {
+  bool exporting = false;
+
+  void showMessage(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> exportAll(bool ar) async {
+    if (widget.records.isEmpty) return;
+
+    final count = widget.records.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          tr(
+            ar,
+            'Download Master MARC Excel',
+            'تنزيل ملف Excel الرئيسي لـ MARC',
+          ),
+        ),
+        content: Text(
+          tr(
+            ar,
+            'Create one Excel workbook containing all $count approved record(s)? The cart will be cleared after successful download.',
+            'هل تريد إنشاء ملف Excel واحد يحتوي على جميع التسجيلات المعتمدة وعددها $count؟ سيتم تفريغ السلة بعد نجاح التنزيل.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(ar, 'Download Excel', 'تنزيل Excel')),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    setState(() => exporting = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'records': widget.records}),
+      );
+
+      if (response.statusCode != 200) {
+        showMessage(
+          tr(ar, 'Unable to create Excel workbook.', 'تعذر إنشاء ملف Excel.'),
+        );
+        return;
+      }
+
+      String filename = 'DPA_MARC_Master.xlsx';
+      final disposition = response.headers['content-disposition'];
+      if (disposition != null) {
+        final match =
+            RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match?.group(1) != null) filename = match!.group(1)!;
+      }
+
+      final Uint8List bytes = response.bodyBytes;
+      final blob = web.Blob(
+        <JSAny>[bytes.toJS].toJS,
+        web.BlobPropertyBag(
+          type:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      );
+      final objectUrl = web.URL.createObjectURL(blob);
+      final anchor = web.HTMLAnchorElement();
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      web.document.body?.appendChild(anchor);
+      anchor.click();
+      anchor.parentNode?.removeChild(anchor);
+      web.URL.revokeObjectURL(objectUrl);
+
+      setState(() => widget.records.clear());
+      widget.onCartChanged();
+    } catch (e) {
+      showMessage(tr(ar, 'Export error: $e', 'خطأ في التصدير: $e'));
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(tr(ar, 'Master MARC Cart', 'سلة MARC الرئيسية')),
+          actions: [LanguageButton(isArabic: ar)],
+        ),
+        body: widget.records.isEmpty
+            ? Center(
+                child: Text(
+                  tr(ar, 'Master MARC Cart is empty', 'سلة MARC الرئيسية فارغة'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: widget.records.length,
+                      itemBuilder: (_, i) {
+                        final record = widget.records[i];
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(child: Text('${i + 1}')),
+                            title: Text(widget.recordTitle(record)),
+                            subtitle: Text(widget.recordAuthor(record)),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                setState(() => widget.records.removeAt(i));
+                                widget.onCartChanged();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: exporting ? null : () => exportAll(ar),
+                          icon: exporting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          label: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              tr(
+                                ar,
+                                'Download All ${widget.records.length} Records as Excel',
+                                'تنزيل جميع التسجيلات وعددها ${widget.records.length} كملف Excel',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// REVIEW PAGE
+// ============================================================
+
+class MarcReviewPage extends StatefulWidget {
+  final Map<String, dynamic> record;
+  final Uint8List? previewImage;
+  const MarcReviewPage({
+    super.key,
+    required this.record,
+    this.previewImage,
+  });
+
+  @override
+  State<MarcReviewPage> createState() => _MarcReviewPageState();
+}
+
+class _MarcReviewPageState extends State<MarcReviewPage> {
+  final Map<String, TextEditingController> controllers = {};
+  final List<CustomMarcField> customFields = [];
+  bool showEmptyFields = false;
+
+  final fields = [
+    'field_020',
+    'field_041',
+    'field_050',
+    'field_082',
+    'field_100',
+    'field_110',
+    'field_245',
+    'field_250',
+    'field_264',
+    'field_300',
+    'field_490',
+    'field_500',
+    'field_502',
+    'field_504',
+    'field_505',
+    'field_520',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+    'field_949',
+  ];
+
+  final repeatable = {
+    'field_020',
+    'field_500',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+  };
+
+  String label(String f, bool ar) {
+    final map = {
+      'field_020': tr(ar, '020 — ISBN', '020 — الرقم الدولي المعياري للكتاب'),
+      'field_041': tr(ar, '041 — Language', '041 — اللغة'),
+      'field_050': tr(
+        ar,
+        '050 — LC Classification',
+        '050 — تصنيف مكتبة الكونغرس',
+      ),
+      'field_082': tr(
+        ar,
+        '082 — Dewey Decimal Classification',
+        '082 — تصنيف ديوي العشري',
+      ),
+      'field_100': tr(ar, '100 — Main Author', '100 — المؤلف الرئيسي'),
+      'field_110': tr(
+        ar,
+        '110 — Corporate Main Entry',
+        '110 — المدخل الرئيسي للهيئة',
+      ),
+      'field_245': tr(
+        ar,
+        '245 — Title & Statement of Responsibility',
+        '245 — العنوان وبيان المسؤولية',
+      ),
+      'field_250': tr(ar, '250 — Edition', '250 — الطبعة'),
+      'field_264': tr(
+        ar,
+        '264 — Publication / Production',
+        '264 — النشر / الإنتاج',
+      ),
+      'field_300': tr(
+        ar,
+        '300 — Physical Description',
+        '300 — الوصف المادي',
+      ),
+      'field_490': tr(ar, '490 — Series', '490 — السلسلة'),
+      'field_500': tr(ar, '500 — General Notes', '500 — الملاحظات العامة'),
+      'field_502': tr(
+        ar,
+        '502 — Thesis / Dissertation Note',
+        '502 — ملاحظة الرسالة / الأطروحة',
+      ),
+      'field_504': tr(
+        ar,
+        '504 — Bibliographical References / Index',
+        '504 — المراجع الببليوجرافية / الكشاف',
+        
+      ),
+      
+'field_520': tr(
+  ar,
+  '520 – Summary / Abstract',
+  '520 – الملخص / المستخلص',
+),
+      'field_505': tr(ar, '505 — Contents Note', '505 — ملاحظة المحتويات'),
+      'field_600': tr(
+        ar,
+        '600 — Personal Name Subjects',
+        '600 — رؤوس موضوعات أسماء الأشخاص',
+      ),
+      'field_610': tr(
+        ar,
+        '610 — Corporate Name Subjects',
+        '610 — رؤوس موضوعات أسماء الهيئات',
+      ),
+      'field_650': tr(ar, '650 — Topical Subjects', '650 — رؤوس الموضوعات'),
+      'field_651': tr(
+        ar,
+        '651 — Geographic Subjects',
+        '651 — الموضوعات الجغرافية',
+      ),
+      'field_700': tr(
+        ar,
+        '700 — Added Personal Entries',
+        '700 — المداخل الإضافية للأشخاص',
+      ),
+      'field_710': tr(
+        ar,
+        '710 — Added Corporate Entries',
+        '710 — المداخل الإضافية للهيئات',
+      ),
+      'field_856': tr(
+        ar,
+        '856 — Electronic Access',
+        '856 — الوصول الإلكتروني',
+      ),
+      'field_949': tr(ar, '949 — Local Call Number', '949 — رقم الاستدعاء المحلي'),
+    };
+    return map[f] ?? f;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final f in fields) {
+      final v = widget.record[f];
+      controllers[f] = TextEditingController(
+        text: v is List ? v.join('\n') : (v?.toString() ?? ''),
+      );
+    }
+    final custom = widget.record['custom_fields'];
+    if (custom is List) {
+      for (final item in custom) {
+        if (item is Map) {
+          customFields.add(
+            CustomMarcField.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+  }
+
+  Map<String, dynamic> buildRecord() {
+    final updated = Map<String, dynamic>.from(widget.record);
+    for (final f in fields) {
+      final text = controllers[f]!.text.trim();
+      updated[f] = repeatable.contains(f)
+          ? (text.isEmpty
+              ? []
+              : text
+                  .split('\n')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList())
+          : (text.isEmpty ? null : text);
+    }
+    updated['custom_fields'] =
+        customFields.map((e) => e.toJson()).toList();
+    return updated;
+  }
+
+  Future<void> addField(bool ar) async {
+    final tag = TextEditingController();
+    final ind = TextEditingController(text: '##');
+    final val = TextEditingController();
+
+    final result = await showDialog<CustomMarcField>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(ar, 'Add MARC Field', 'إضافة حقل MARC')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tag,
+              maxLength: 3,
+              decoration: const InputDecoration(
+                labelText: 'MARC Tag',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ind,
+              maxLength: 2,
+              decoration: const InputDecoration(
+                labelText: 'Indicators',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: val,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Subfields / Value',
+                hintText: r'$a Local note.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!RegExp(r'^\d{3}$').hasMatch(tag.text.trim()) ||
+                  val.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                context,
+                CustomMarcField(
+                  tag: tag.text.trim(),
+                  indicators:
+                      ind.text.trim().isEmpty ? '##' : ind.text.trim(),
+                  value: val.text.trim(),
+                ),
+              );
+            },
+            child: Text(tr(ar, 'Add Field', 'إضافة الحقل')),
+          ),
+        ],
+      ),
+    );
+
+    tag.dispose();
+    ind.dispose();
+    val.dispose();
+
+    if (result != null) setState(() => customFields.add(result));
+  }
+
+  void saveChanges(bool ar) {
+    final updated = buildRecord();
+    widget.record
+      ..clear()
+      ..addAll(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(ar, 'MARC changes saved.', 'تم حفظ تعديلات MARC.'),
+        ),
+      ),
+    );
+  }
+
+  void backToMainMenu() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(ar, 'Review & Edit MARC 21', 'مراجعة وتعديل MARC 21'),
+          ),
+          actions: [
+            IconButton(
+              tooltip: tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+              onPressed: backToMainMenu,
+              icon: const Icon(Icons.home_outlined),
+            ),
+            LanguageButton(isArabic: ar),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final editor = Column(
+                  children: [
+                    Card(
+                      color: const Color(0xFFF1F5FF),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Row(children: [
+                          const Icon(Icons.edit_note, color: Color(0xFF4338CA)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(
+                            tr(ar, 'EDITABLE MARC RECORD', 'تسجيلة MARC القابلة للتعديل'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w900, fontSize: 17),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.fact_check_outlined, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                ar,
+                                'Review the populated MARC fields below. Empty fields are hidden to keep the screen clean.',
+                                'راجع حقول MARC المعبأة أدناه. تم إخفاء الحقول الفارغة للحفاظ على وضوح الشاشة.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          showEmptyFields = !showEmptyFields;
+                        });
+                      },
+                      icon: Icon(
+                        showEmptyFields
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      label: Text(
+                        showEmptyFields
+                            ? tr(ar, 'Hide Empty MARC Fields', 'إخفاء حقول MARC الفارغة')
+                            : tr(ar, 'Show Empty MARC Fields', 'إظهار حقول MARC الفارغة'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final f in fields)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label(f, ar),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: controllers[f],
+                                minLines: repeatable.contains(f) ? 2 : 1,
+                                maxLines: null,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => addField(ar),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: Text(
+                        tr(ar, '+ Add MARC Field', '+ إضافة حقل MARC'),
+                      ),
+                    ),
+                  ),
+                  if (customFields.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (int i = 0; i < customFields.length; i++)
+                      Card(
+                        child: ListTile(
+                          title: Text(
+                            '${customFields[i].tag} ${customFields[i].indicators}',
+                          ),
+                          subtitle: SelectableText(customFields[i].value),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                setState(() => customFields.removeAt(i)),
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveChanges(ar),
+                      icon: const Icon(Icons.save_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(tr(ar, 'Save Changes', 'حفظ التعديلات')),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(
+                          context,
+                          ReviewResult(
+                            record: buildRecord(),
+                            approved: true,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(
+                            ar,
+                            'Approve MARC Record',
+                            'اعتماد تسجيلة MARC',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: backToMainMenu,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(
+                        tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+                final preview = BookReviewPreviewPane(
+                  arabic: ar,
+                  controllers: controllers,
+                  cover: widget.previewImage,
+                );
+                if (constraints.maxWidth >= 1020) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 415, child: preview),
+                      const SizedBox(width: 20),
+                      Expanded(child: editor),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  preview,
+                  const SizedBox(height: 20),
+                  editor,
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _message = 'Please enter email and password.';
+      });
+      return;
+    }
+
+    if (password.length < 8) {
+      setState(() {
+        _message = 'Password must be at least 8 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      if (_isLogin) {
+  // 1. Authenticate email + password
+  final authResponse =
+      await Supabase.instance.client.auth.signInWithPassword(
+    email: email,
+    password: password,
+  );
+
+  final user = authResponse.user;
+
+  if (user == null) {
+    throw Exception('Unable to authenticate this account.');
+  }
+
+  // 2. Read approval status from user_profiles
+  final profile = await Supabase.instance.client
+      .from('user_profiles')
+      .select('account_status, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+  if (profile == null) {
+    await Supabase.instance.client.auth.signOut();
+    throw Exception(
+      'User profile was not found. Please contact the administrator.',
+    );
+  }
+
+  final accountStatus =
+      (profile['account_status'] ?? '').toString().toLowerCase();
+
+  // 3. Block accounts that have not been approved
+  if (accountStatus == 'pending') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration is awaiting administrator approval.',
+    );
+  }
+
+  if (accountStatus == 'rejected') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration request has been rejected. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus == 'suspended') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your account has been suspended. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus != 'active' &&
+    accountStatus != 'approved') {
+  await Supabase.instance.client.auth.signOut();
+
+  throw Exception(
+    'Your account is not authorized to access this system.',
+  );
+}
+
+  // 4. Only approved accounts reach here
+  if (!mounted) return;
+
+  setState(() {
+    _message = 'Signed in successfully.';
+  });
+
+  Navigator.pop(context);
+} else {
+  final response = await Supabase.instance.client.auth.signUp(
+    email: email,
+    password: password,
+  );
+
+  final newUser = response.user;
+
+  if (newUser == null) {
+    throw Exception(
+      'Unable to create the account. Please try again.',
+    );
+  }
+
+  // If Supabase automatically created a session,
+  // immediately sign the new user out.
+  // The user must first be approved by an administrator.
+  if (response.session != null) {
+    await Supabase.instance.client.auth.signOut();
+  }
+
+  if (!mounted) return;
+
+  setState(() {
+    if (response.session == null) {
+      _message =
+          'Registration submitted successfully. '
+          'Please confirm your email if required. '
+          'Your account is awaiting administrator approval.';
+    } else {
+      _message =
+          'Registration submitted successfully. '
+          'Your account is awaiting administrator approval.';
+    }
+  });
+}
+    } on AuthException catch (e) {
+      setState(() {
+        _message = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _message = 'Something went wrong. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(
+            ar,
+            _isLogin ? 'Sign In' : 'Create Account',
+            _isLogin ? 'تسجيل الدخول' : 'إنشاء حساب',
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 460,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Welcome Back'
+                            : 'Create Your Create Your MARC AI Account',
+                        _isLogin
+                            ? 'مرحباً بعودتك'
+                            : 'إنشاء حساب MARC AI',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Sign in to access the MARC AI Assistant.'
+                            : 'Create an account to receive your free trial.',
+                        _isLogin
+                            ? 'سجل الدخول للوصول إلى مساعد MARC الذكي.'
+                            : 'أنشئ حساباً للحصول على التجربة المجانية.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Email',
+                          'البريد الإلكتروني',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.email_outlined),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Password',
+                          'كلمة المرور',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.lock_outline),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_message != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius:
+                              BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton(
+                      onPressed:
+                          _loading ? null : _submit,
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                tr(
+                                  ar,
+                                  _isLogin
+                                      ? 'Sign In'
+                                      : 'Create Account',
+                                  _isLogin
+                                      ? 'تسجيل الدخول'
+                                      : 'إنشاء حساب',
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isLogin =
+                                    !_isLogin;
+                                _message = null;
+                              });
+                            },
+                      child: Text(
+                        tr(
+                          ar,
+                          _isLogin
+                              ? 'New user? Create an account'
+                              : 'Already have an account? Sign in',
+                          _isLogin
+                              ? 'مستخدم جديد؟ أنشئ حساباً'
+                              : 'لديك حساب بالفعل؟ سجل الدخول',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        'Free trial: 3 MARC records per registered account.',
+                        'التجربة المجانية: 3 سجلات MARC لكل حساب مسجل.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(ar, 'My Account', 'حسابي'),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 520,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.account_circle_outlined,
+                      size: 72,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      tr(ar, 'MARC AI Account', 'حساب MARC AI'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    ListTile(
+                      leading: const Icon(Icons.email_outlined),
+                      title: Text(
+                        tr(ar, 'Email', 'البريد الإلكتروني'),
+                      ),
+                      subtitle: Text(
+                        user?.email ?? '-',
+                      ),
+                    ),
+
+                    const Divider(),
+
+                    
+FutureBuilder<Map<String, dynamic>>(
+  future: () async {
+    final currentUser =
+        Supabase.instance.client.auth.currentUser;
+
+    if (currentUser == null) {
+      return <String, dynamic>{
+        'role': 'user',
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    // Get role
+    final profile = await Supabase.instance.client
+        .from('user_profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+    final role =
+        profile?['role']?.toString() ?? 'user';
+
+    // Super Admin
+    if (role == 'super_admin') {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'Administrator',
+        'used': 0,
+        'remaining': null,
+        'unlimited': true,
+      };
+    }
+
+    // Get active subscription
+    final subscription =
+        await Supabase.instance.client
+            .from('user_subscriptions')
+            .select(
+              'package_id, records_used',
+            )
+            .eq('user_id', currentUser.id)
+            .eq('active', true)
+            .maybeSingle();
+
+    if (subscription == null) {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    final packageId =
+        subscription['package_id'];
+
+    final used =
+        (subscription['records_used'] ?? 0) as int;
+
+    // Get assigned package
+    final package =
+        await Supabase.instance.client
+            .from('packages')
+            .select()
+            .eq('id', packageId)
+            .maybeSingle();
+
+    final packageName =
+        package?['name']?.toString() ??
+        package?['code']?.toString().toUpperCase() ??
+        'Package';
+
+    final unlimited =
+        package?['unlimited'] == true;
+
+    final dynamic limitValue =
+        package?['record_limit'] ??
+        package?['records_limit'] ??
+        package?['marc_limit'];
+
+    final int limit =
+        limitValue is int
+            ? limitValue
+            : int.tryParse(
+                  limitValue?.toString() ?? '',
+                ) ??
+                0;
+
+    final remaining =
+        unlimited
+            ? null
+            : (limit - used < 0
+                ? 0
+                : limit - used);
+
+    return <String, dynamic>{
+      'role': role,
+      'package_name': packageName,
+      'used': used,
+      'remaining': remaining,
+      'unlimited': unlimited,
+    };
+  }(),
+
+  builder: (context, snapshot) {
+    if (snapshot.connectionState ==
+        ConnectionState.waiting) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final data =
+        snapshot.data ??
+        <String, dynamic>{};
+
+    final packageName =
+        data['package_name']?.toString() ??
+        'No package';
+
+    final used =
+        data['used'] ?? 0;
+
+    final unlimited =
+        data['unlimited'] == true;
+
+    final remaining =
+        data['remaining'];
+
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.workspace_premium_outlined,
+          ),
+          title: Text(
+            tr(ar, 'Plan', 'الخطة'),
+          ),
+          subtitle: Text(packageName),
+        ),
+
+        const Divider(),
+
+        ListTile(
+          leading: const Icon(
+            Icons.auto_awesome_outlined,
+          ),
+          title: Text(
+            tr(
+              ar,
+              'MARC Records Access',
+              'صلاحية سجلات MARC',
+            ),
+          ),
+          subtitle: Text(
+            unlimited
+                ? tr(
+                    ar,
+                    'Unlimited MARC records',
+                    'سجلات MARC غير محدودة',
+                  )
+                : tr(
+                    ar,
+                    'Used: $used • Remaining: ${remaining ?? 0}',
+                    'المستخدم: $used • المتبقي: ${remaining ?? 0}',
+                  ),
+          ),
+        ),
+
+        const Divider(),
+      ],
+    );
+  },
+),
+FutureBuilder<Map<String, dynamic>?>(
+  future: Supabase.instance.client
+      .from('user_profiles')
+      .select('role')
+      .eq(
+        'id',
+        Supabase.instance.client.auth.currentUser!.id,
+      )
+      .maybeSingle(),
+  builder: (context, snapshot) {
+    final profile = snapshot.data;
+    final role = profile?['role']?.toString();
+
+    final isAdmin =
+        role == 'admin' ||
+        role == 'super_admin';
+
+    if (!isAdmin) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        ElevatedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const AdminDashboardPage(),
+              ),
+            );
+          },
+          icon: const Icon(
+            Icons.admin_panel_settings_outlined,
+          ),
+          label: Text(
+            tr(
+              ar,
+              'Admin Dashboard',
+              'لوحة تحكم المسؤول',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  },
+),
+
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Supabase.instance.client.auth.signOut();
+
+                        if (!context.mounted) return;
+
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(
+                        tr(ar, 'Sign Out', 'تسجيل الخروج'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AdminDashboardPage extends StatefulWidget {
+  const AdminDashboardPage({super.key});
+
+  @override
+  State<AdminDashboardPage> createState() =>
+      _AdminDashboardPageState();
+}
+
+class _AdminDashboardPageState
+    extends State<AdminDashboardPage> {
+  bool loading = true;
+  String? errorMessage;
+
+  List<Map<String, dynamic>> users = [];
+
+  final List<String> packageCodes = [
+    'free',
+    'basic',
+    'professional',
+    'institutional',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await Supabase.instance.client
+          .rpc('admin_get_users');
+
+      final List<dynamic> data =
+          result as List<dynamic>;
+
+      setState(() {
+        users = data
+            .map(
+              (item) =>
+                  Map<String, dynamic>.from(
+                item as Map,
+              ),
+            )
+            .toList();
+
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> changePackage(
+    Map<String, dynamic> user,
+    String packageCode,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_package',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_package_code':
+              packageCode,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'User package updated successfully.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change package: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> changeStatus(
+    Map<String, dynamic> user,
+    String status,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_status',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_status':
+              status,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'User status changed to $status.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change user status: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget buildUserCard(
+    Map<String, dynamic> user,
+  ) {
+    final bool unlimited =
+        user['unlimited'] == true;
+        final bool isSuperAdmin =
+    user['role']?.toString() == 'super_admin';
+
+    final int used =
+        (user['records_used'] ?? 0) as int;
+
+    final dynamic remaining =
+        user['remaining_records'];
+
+    final String packageName =
+        user['package_name']
+                ?.toString() ??
+            'No package';
+
+    final String packageCode =
+        user['package_code']
+                ?.toString() ??
+            'free';
+
+    final String status =
+        user['account_status']
+                ?.toString() ??
+            'active';
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: Padding(
+        padding:
+            const EdgeInsets.all(
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  child:
+                      Icon(
+                    Icons.person_outline,
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 12,
+                ),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user['email']
+                                ?.toString() ??
+                            '-',
+                        style:
+                            const TextStyle(
+                          fontSize: 17,
+                          fontWeight:
+                              FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 4,
+                      ),
+
+                      Text(
+                        'Role: ${user['role'] ?? 'user'}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                Chip(
+                  label: Text(
+                    status.toUpperCase(),
+                  ),
+                ),
+              ],
+            ),
+
+            const Divider(
+              height: 30,
+            ),
+
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                Text(
+                  'Package: $packageName',
+                ),
+
+                Text(
+                  'Used: $used',
+                ),
+
+                Text(
+                  unlimited
+                      ? 'Remaining: Unlimited'
+                      : 'Remaining: ${remaining ?? 0}',
+                ),
+              ],
+            ),
+
+            const SizedBox(
+              height: 18,
+            ),
+
+            DropdownButtonFormField<String>(
+              value:
+                  packageCodes.contains(
+                packageCode,
+              )
+                      ? packageCode
+                      : 'free',
+              decoration:
+                  const InputDecoration(
+                labelText:
+                    'Assign Package',
+                border:
+                    OutlineInputBorder(),
+              ),
+              items:
+                  packageCodes
+                      .map(
+                        (code) =>
+                            DropdownMenuItem(
+                          value: code,
+                          child: Text(
+                            code.toUpperCase(),
+                          ),
+                        ),
+                      )
+                      .toList(),
+              onChanged: isSuperAdmin
+    ? null
+    : (value) async {
+        if (value == null || value == packageCode) {
+          return;
+        }
+
+        await changePackage(
+          user,
+          value,
+        );
+      },
+            ),
+
+            const SizedBox(
+              height: 14,
+            ),
+
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'active'
+        ? null
+        : () => changeStatus(
+              user,
+              'active',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Activate',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'suspended'
+        ? null
+        : () => changeStatus(
+              user,
+              'suspended',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.pause_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Suspend',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'disabled'
+        ? null
+        : () => changeStatus(
+              user,
+              'disabled',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.block_outlined,
+                  ),
+                  label:
+                      const Text(
+                    'Disable',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text(
+          'MARC AI Admin Dashboard',
+        ),
+        actions: [
+  IconButton(
+    tooltip: 'User Management',
+    icon: const Icon(Icons.manage_accounts_outlined),
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminUserManagementPage(),
+        ),
+      );
+    },
+  ),
+
+  IconButton(
+    tooltip: 'Refresh',
+    onPressed: loadUsers,
+    icon: const Icon(
+      Icons.refresh,
+    ),
+  ),
+],
+      ),
+
+      body:
+          loading
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(),
+                )
+              : errorMessage != null
+                  ? Center(
+                      child:
+                          Padding(
+                        padding:
+                            const EdgeInsets.all(
+                          24,
+                        ),
+                        child:
+                            Text(
+                          errorMessage!,
+                          textAlign:
+                              TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : users.isEmpty
+                      ? const Center(
+                          child:
+                              Text(
+                            'No users found.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding:
+                              const EdgeInsets.all(
+                            18,
+                          ),
+                          itemCount:
+                              users.length,
+                          itemBuilder:
+                              (
+                            context,
+                            index,
+                          ) {
+                            return buildUserCard(
+                              users[index],
+                            );
+                          },
+                        ),
+    );
+  }
+}
+class AdminUserManagementPage extends StatefulWidget {
+  const AdminUserManagementPage({super.key});
+
+  @override
+  State<AdminUserManagementPage> createState() =>
+      _AdminUserManagementPageState();
+}
+
+class _AdminUserManagementPageState
+    extends State<AdminUserManagementPage> {
+  bool loading = true;
+  String? error;
+  List<Map<String, dynamic>> users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    try {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+
+      final result =
+          await Supabase.instance.client.rpc('admin_list_users');
+
+      final data = List<Map<String, dynamic>>.from(result as List);
+
+      if (!mounted) return;
+
+      setState(() {
+        users = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  Future<void> changeStatus(
+    String userId,
+    String newStatus,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_account_status',
+        params: {
+          'target_user_id': userId,
+          'new_status': newStatus,
+        },
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update user: $e'),
+        ),
+      );
+    }
+  }
+
+  String readableStatus(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending approval';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return status;
+    }
+  }
+
+  Widget buildActions(Map<String, dynamic> user) {
+    final id = user['id'].toString();
+    final status = user['account_status']?.toString() ?? '';
+
+    if (status == 'pending') {
+      return Wrap(
+        spacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: () => changeStatus(id, 'approved'),
+            child: const Text('Approve'),
+          ),
+          OutlinedButton(
+            onPressed: () => changeStatus(id, 'rejected'),
+            child: const Text('Reject'),
+          ),
+        ],
+      );
+    }
+
+    if (status == 'approved') {
+      return OutlinedButton(
+        onPressed: () => changeStatus(id, 'suspended'),
+        child: const Text('Suspend'),
+      );
+    }
+
+    if (status == 'suspended' || status == 'rejected') {
+      return ElevatedButton(
+        onPressed: () => changeStatus(id, 'approved'),
+        child: const Text('Reactivate'),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            onPressed: loadUsers,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+
+                    final email =
+                        user['email']?.toString() ?? 'No email';
+
+                    final role =
+                        user['role']?.toString() ?? 'user';
+
+                    final status =
+                        user['account_status']?.toString() ?? '';
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.center,
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            const SizedBox(width: 16),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Role: $role',
+                                  ),
+                                  Text(
+                                    'Status: ${readableStatus(status)}',
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            buildActions(user),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+).firstMatch(line.trim());
+        return m == null ? null : subjectClean(m.group(1)!);
+      }
+      updated['field_650'] = [
+        for (final x in chosen) '650 ' + (x == primary ? '14' : '#4') + r' $a ' + x,
+        ...existing.where((line) => !chosen.contains(heading(line))),
+      ];
+    }
+    updated['custom_fields'] =
+        customFields.map((e) => e.toJson()).toList();
+    return updated;
+  }
+
+  Future<void> addField(bool ar) async {
+    final tag = TextEditingController();
+    final ind = TextEditingController(text: '##');
+    final val = TextEditingController();
+
+    final result = await showDialog<CustomMarcField>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(ar, 'Add MARC Field', 'إضافة حقل MARC')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tag,
+              maxLength: 3,
+              decoration: const InputDecoration(
+                labelText: 'MARC Tag',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ind,
+              maxLength: 2,
+              decoration: const InputDecoration(
+                labelText: 'Indicators',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: val,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Subfields / Value',
+                hintText: r'$a Local note.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!RegExp(r'^\d{3}$').hasMatch(tag.text.trim()) ||
+                  val.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                context,
+                CustomMarcField(
+                  tag: tag.text.trim(),
+                  indicators:
+                      ind.text.trim().isEmpty ? '##' : ind.text.trim(),
+                  value: val.text.trim(),
+                ),
+              );
+            },
+            child: Text(tr(ar, 'Add Field', 'إضافة الحقل')),
+          ),
+        ],
+      ),
+    );
+
+    tag.dispose();
+    ind.dispose();
+    val.dispose();
+
+    if (result != null) setState(() => customFields.add(result));
+  }
+
+  void saveChanges(bool ar) {
+    final updated = buildRecord();
+    widget.record
+      ..clear()
+      ..addAll(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(ar, 'MARC changes saved.', 'تم حفظ تعديلات MARC.'),
+        ),
+      ),
+    );
+  }
+
+  void backToMainMenu() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(ar, 'Review & Edit MARC 21', 'مراجعة وتعديل MARC 21'),
+          ),
+          actions: [
+            IconButton(
+              tooltip: tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+              onPressed: backToMainMenu,
+              icon: const Icon(Icons.home_outlined),
+            ),
+            LanguageButton(isArabic: ar),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final editor = Column(
+                  children: [
+                    Card(
+                      color: const Color(0xFFF1F5FF),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Row(children: [
+                          const Icon(Icons.edit_note, color: Color(0xFF4338CA)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(
+                            tr(ar, 'EDITABLE MARC RECORD', 'تسجيلة MARC القابلة للتعديل'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w900, fontSize: 17),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.fact_check_outlined, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                ar,
+                                'Review the populated MARC fields below. Empty fields are hidden to keep the screen clean.',
+                                'راجع حقول MARC المعبأة أدناه. تم إخفاء الحقول الفارغة للحفاظ على وضوح الشاشة.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          showEmptyFields = !showEmptyFields;
+                        });
+                      },
+                      icon: Icon(
+                        showEmptyFields
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      label: Text(
+                        showEmptyFields
+                            ? tr(ar, 'Hide Empty MARC Fields', 'إخفاء حقول MARC الفارغة')
+                            : tr(ar, 'Show Empty MARC Fields', 'إظهار حقول MARC الفارغة'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final f in fields)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label(f, ar),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: controllers[f],
+                                minLines: repeatable.contains(f) ? 2 : 1,
+                                maxLines: null,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => addField(ar),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: Text(
+                        tr(ar, '+ Add MARC Field', '+ إضافة حقل MARC'),
+                      ),
+                    ),
+                  ),
+                  if (customFields.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (int i = 0; i < customFields.length; i++)
+                      Card(
+                        child: ListTile(
+                          title: Text(
+                            '${customFields[i].tag} ${customFields[i].indicators}',
+                          ),
+                          subtitle: SelectableText(customFields[i].value),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                setState(() => customFields.removeAt(i)),
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveChanges(ar),
+                      icon: const Icon(Icons.save_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(tr(ar, 'Save Changes', 'حفظ التعديلات')),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(
+                          context,
+                          ReviewResult(
+                            record: buildRecord(),
+                            approved: true,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(
+                            ar,
+                            'Approve MARC Record',
+                            'اعتماد تسجيلة MARC',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: backToMainMenu,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(
+                        tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+                final preview = BookReviewPreviewPane(
+                  arabic: ar,
+                  controllers: controllers,
+                  cover: widget.previewImage,
+                );
+                if (constraints.maxWidth >= 1020) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 415, child: preview),
+                      const SizedBox(width: 20),
+                      Expanded(child: editor),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  preview,
+                  const SizedBox(height: 20),
+                  editor,
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _message = 'Please enter email and password.';
+      });
+      return;
+    }
+
+    if (password.length < 8) {
+      setState(() {
+        _message = 'Password must be at least 8 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      if (_isLogin) {
+  // 1. Authenticate email + password
+  final authResponse =
+      await Supabase.instance.client.auth.signInWithPassword(
+    email: email,
+    password: password,
+  );
+
+  final user = authResponse.user;
+
+  if (user == null) {
+    throw Exception('Unable to authenticate this account.');
+  }
+
+  // 2. Read approval status from user_profiles
+  final profile = await Supabase.instance.client
+      .from('user_profiles')
+      .select('account_status, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+  if (profile == null) {
+    await Supabase.instance.client.auth.signOut();
+    throw Exception(
+      'User profile was not found. Please contact the administrator.',
+    );
+  }
+
+  final accountStatus =
+      (profile['account_status'] ?? '').toString().toLowerCase();
+
+  // 3. Block accounts that have not been approved
+  if (accountStatus == 'pending') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration is awaiting administrator approval.',
+    );
+  }
+
+  if (accountStatus == 'rejected') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration request has been rejected. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus == 'suspended') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your account has been suspended. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus != 'active' &&
+    accountStatus != 'approved') {
+  await Supabase.instance.client.auth.signOut();
+
+  throw Exception(
+    'Your account is not authorized to access this system.',
+  );
+}
+
+  // 4. Only approved accounts reach here
+  if (!mounted) return;
+
+  setState(() {
+    _message = 'Signed in successfully.';
+  });
+
+  Navigator.pop(context);
+} else {
+  final response = await Supabase.instance.client.auth.signUp(
+    email: email,
+    password: password,
+  );
+
+  final newUser = response.user;
+
+  if (newUser == null) {
+    throw Exception(
+      'Unable to create the account. Please try again.',
+    );
+  }
+
+  // If Supabase automatically created a session,
+  // immediately sign the new user out.
+  // The user must first be approved by an administrator.
+  if (response.session != null) {
+    await Supabase.instance.client.auth.signOut();
+  }
+
+  if (!mounted) return;
+
+  setState(() {
+    if (response.session == null) {
+      _message =
+          'Registration submitted successfully. '
+          'Please confirm your email if required. '
+          'Your account is awaiting administrator approval.';
+    } else {
+      _message =
+          'Registration submitted successfully. '
+          'Your account is awaiting administrator approval.';
+    }
+  });
+}
+    } on AuthException catch (e) {
+      setState(() {
+        _message = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _message = 'Something went wrong. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(
+            ar,
+            _isLogin ? 'Sign In' : 'Create Account',
+            _isLogin ? 'تسجيل الدخول' : 'إنشاء حساب',
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 460,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Welcome Back'
+                            : 'Create Your Create Your MARC AI Account',
+                        _isLogin
+                            ? 'مرحباً بعودتك'
+                            : 'إنشاء حساب MARC AI',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Sign in to access the MARC AI Assistant.'
+                            : 'Create an account to receive your free trial.',
+                        _isLogin
+                            ? 'سجل الدخول للوصول إلى مساعد MARC الذكي.'
+                            : 'أنشئ حساباً للحصول على التجربة المجانية.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Email',
+                          'البريد الإلكتروني',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.email_outlined),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Password',
+                          'كلمة المرور',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.lock_outline),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_message != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius:
+                              BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton(
+                      onPressed:
+                          _loading ? null : _submit,
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                tr(
+                                  ar,
+                                  _isLogin
+                                      ? 'Sign In'
+                                      : 'Create Account',
+                                  _isLogin
+                                      ? 'تسجيل الدخول'
+                                      : 'إنشاء حساب',
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isLogin =
+                                    !_isLogin;
+                                _message = null;
+                              });
+                            },
+                      child: Text(
+                        tr(
+                          ar,
+                          _isLogin
+                              ? 'New user? Create an account'
+                              : 'Already have an account? Sign in',
+                          _isLogin
+                              ? 'مستخدم جديد؟ أنشئ حساباً'
+                              : 'لديك حساب بالفعل؟ سجل الدخول',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        'Free trial: 3 MARC records per registered account.',
+                        'التجربة المجانية: 3 سجلات MARC لكل حساب مسجل.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(ar, 'My Account', 'حسابي'),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 520,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.account_circle_outlined,
+                      size: 72,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      tr(ar, 'MARC AI Account', 'حساب MARC AI'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    ListTile(
+                      leading: const Icon(Icons.email_outlined),
+                      title: Text(
+                        tr(ar, 'Email', 'البريد الإلكتروني'),
+                      ),
+                      subtitle: Text(
+                        user?.email ?? '-',
+                      ),
+                    ),
+
+                    const Divider(),
+
+                    
+FutureBuilder<Map<String, dynamic>>(
+  future: () async {
+    final currentUser =
+        Supabase.instance.client.auth.currentUser;
+
+    if (currentUser == null) {
+      return <String, dynamic>{
+        'role': 'user',
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    // Get role
+    final profile = await Supabase.instance.client
+        .from('user_profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+    final role =
+        profile?['role']?.toString() ?? 'user';
+
+    // Super Admin
+    if (role == 'super_admin') {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'Administrator',
+        'used': 0,
+        'remaining': null,
+        'unlimited': true,
+      };
+    }
+
+    // Get active subscription
+    final subscription =
+        await Supabase.instance.client
+            .from('user_subscriptions')
+            .select(
+              'package_id, records_used',
+            )
+            .eq('user_id', currentUser.id)
+            .eq('active', true)
+            .maybeSingle();
+
+    if (subscription == null) {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    final packageId =
+        subscription['package_id'];
+
+    final used =
+        (subscription['records_used'] ?? 0) as int;
+
+    // Get assigned package
+    final package =
+        await Supabase.instance.client
+            .from('packages')
+            .select()
+            .eq('id', packageId)
+            .maybeSingle();
+
+    final packageName =
+        package?['name']?.toString() ??
+        package?['code']?.toString().toUpperCase() ??
+        'Package';
+
+    final unlimited =
+        package?['unlimited'] == true;
+
+    final dynamic limitValue =
+        package?['record_limit'] ??
+        package?['records_limit'] ??
+        package?['marc_limit'];
+
+    final int limit =
+        limitValue is int
+            ? limitValue
+            : int.tryParse(
+                  limitValue?.toString() ?? '',
+                ) ??
+                0;
+
+    final remaining =
+        unlimited
+            ? null
+            : (limit - used < 0
+                ? 0
+                : limit - used);
+
+    return <String, dynamic>{
+      'role': role,
+      'package_name': packageName,
+      'used': used,
+      'remaining': remaining,
+      'unlimited': unlimited,
+    };
+  }(),
+
+  builder: (context, snapshot) {
+    if (snapshot.connectionState ==
+        ConnectionState.waiting) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final data =
+        snapshot.data ??
+        <String, dynamic>{};
+
+    final packageName =
+        data['package_name']?.toString() ??
+        'No package';
+
+    final used =
+        data['used'] ?? 0;
+
+    final unlimited =
+        data['unlimited'] == true;
+
+    final remaining =
+        data['remaining'];
+
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.workspace_premium_outlined,
+          ),
+          title: Text(
+            tr(ar, 'Plan', 'الخطة'),
+          ),
+          subtitle: Text(packageName),
+        ),
+
+        const Divider(),
+
+        ListTile(
+          leading: const Icon(
+            Icons.auto_awesome_outlined,
+          ),
+          title: Text(
+            tr(
+              ar,
+              'MARC Records Access',
+              'صلاحية سجلات MARC',
+            ),
+          ),
+          subtitle: Text(
+            unlimited
+                ? tr(
+                    ar,
+                    'Unlimited MARC records',
+                    'سجلات MARC غير محدودة',
+                  )
+                : tr(
+                    ar,
+                    'Used: $used • Remaining: ${remaining ?? 0}',
+                    'المستخدم: $used • المتبقي: ${remaining ?? 0}',
+                  ),
+          ),
+        ),
+
+        const Divider(),
+      ],
+    );
+  },
+),
+FutureBuilder<Map<String, dynamic>?>(
+  future: Supabase.instance.client
+      .from('user_profiles')
+      .select('role')
+      .eq(
+        'id',
+        Supabase.instance.client.auth.currentUser!.id,
+      )
+      .maybeSingle(),
+  builder: (context, snapshot) {
+    final profile = snapshot.data;
+    final role = profile?['role']?.toString();
+
+    final isAdmin =
+        role == 'admin' ||
+        role == 'super_admin';
+
+    if (!isAdmin) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        ElevatedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const AdminDashboardPage(),
+              ),
+            );
+          },
+          icon: const Icon(
+            Icons.admin_panel_settings_outlined,
+          ),
+          label: Text(
+            tr(
+              ar,
+              'Admin Dashboard',
+              'لوحة تحكم المسؤول',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  },
+),
+
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Supabase.instance.client.auth.signOut();
+
+                        if (!context.mounted) return;
+
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(
+                        tr(ar, 'Sign Out', 'تسجيل الخروج'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AdminDashboardPage extends StatefulWidget {
+  const AdminDashboardPage({super.key});
+
+  @override
+  State<AdminDashboardPage> createState() =>
+      _AdminDashboardPageState();
+}
+
+class _AdminDashboardPageState
+    extends State<AdminDashboardPage> {
+  bool loading = true;
+  String? errorMessage;
+
+  List<Map<String, dynamic>> users = [];
+
+  final List<String> packageCodes = [
+    'free',
+    'basic',
+    'professional',
+    'institutional',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await Supabase.instance.client
+          .rpc('admin_get_users');
+
+      final List<dynamic> data =
+          result as List<dynamic>;
+
+      setState(() {
+        users = data
+            .map(
+              (item) =>
+                  Map<String, dynamic>.from(
+                item as Map,
+              ),
+            )
+            .toList();
+
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> changePackage(
+    Map<String, dynamic> user,
+    String packageCode,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_package',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_package_code':
+              packageCode,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'User package updated successfully.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change package: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> changeStatus(
+    Map<String, dynamic> user,
+    String status,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_status',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_status':
+              status,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'User status changed to $status.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change user status: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget buildUserCard(
+    Map<String, dynamic> user,
+  ) {
+    final bool unlimited =
+        user['unlimited'] == true;
+        final bool isSuperAdmin =
+    user['role']?.toString() == 'super_admin';
+
+    final int used =
+        (user['records_used'] ?? 0) as int;
+
+    final dynamic remaining =
+        user['remaining_records'];
+
+    final String packageName =
+        user['package_name']
+                ?.toString() ??
+            'No package';
+
+    final String packageCode =
+        user['package_code']
+                ?.toString() ??
+            'free';
+
+    final String status =
+        user['account_status']
+                ?.toString() ??
+            'active';
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: Padding(
+        padding:
+            const EdgeInsets.all(
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  child:
+                      Icon(
+                    Icons.person_outline,
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 12,
+                ),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user['email']
+                                ?.toString() ??
+                            '-',
+                        style:
+                            const TextStyle(
+                          fontSize: 17,
+                          fontWeight:
+                              FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 4,
+                      ),
+
+                      Text(
+                        'Role: ${user['role'] ?? 'user'}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                Chip(
+                  label: Text(
+                    status.toUpperCase(),
+                  ),
+                ),
+              ],
+            ),
+
+            const Divider(
+              height: 30,
+            ),
+
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                Text(
+                  'Package: $packageName',
+                ),
+
+                Text(
+                  'Used: $used',
+                ),
+
+                Text(
+                  unlimited
+                      ? 'Remaining: Unlimited'
+                      : 'Remaining: ${remaining ?? 0}',
+                ),
+              ],
+            ),
+
+            const SizedBox(
+              height: 18,
+            ),
+
+            DropdownButtonFormField<String>(
+              value:
+                  packageCodes.contains(
+                packageCode,
+              )
+                      ? packageCode
+                      : 'free',
+              decoration:
+                  const InputDecoration(
+                labelText:
+                    'Assign Package',
+                border:
+                    OutlineInputBorder(),
+              ),
+              items:
+                  packageCodes
+                      .map(
+                        (code) =>
+                            DropdownMenuItem(
+                          value: code,
+                          child: Text(
+                            code.toUpperCase(),
+                          ),
+                        ),
+                      )
+                      .toList(),
+              onChanged: isSuperAdmin
+    ? null
+    : (value) async {
+        if (value == null || value == packageCode) {
+          return;
+        }
+
+        await changePackage(
+          user,
+          value,
+        );
+      },
+            ),
+
+            const SizedBox(
+              height: 14,
+            ),
+
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'active'
+        ? null
+        : () => changeStatus(
+              user,
+              'active',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Activate',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'suspended'
+        ? null
+        : () => changeStatus(
+              user,
+              'suspended',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.pause_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Suspend',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'disabled'
+        ? null
+        : () => changeStatus(
+              user,
+              'disabled',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.block_outlined,
+                  ),
+                  label:
+                      const Text(
+                    'Disable',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text(
+          'MARC AI Admin Dashboard',
+        ),
+        actions: [
+  IconButton(
+    tooltip: 'User Management',
+    icon: const Icon(Icons.manage_accounts_outlined),
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminUserManagementPage(),
+        ),
+      );
+    },
+  ),
+
+  IconButton(
+    tooltip: 'Refresh',
+    onPressed: loadUsers,
+    icon: const Icon(
+      Icons.refresh,
+    ),
+  ),
+],
+      ),
+
+      body:
+          loading
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(),
+                )
+              : errorMessage != null
+                  ? Center(
+                      child:
+                          Padding(
+                        padding:
+                            const EdgeInsets.all(
+                          24,
+                        ),
+                        child:
+                            Text(
+                          errorMessage!,
+                          textAlign:
+                              TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : users.isEmpty
+                      ? const Center(
+                          child:
+                              Text(
+                            'No users found.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding:
+                              const EdgeInsets.all(
+                            18,
+                          ),
+                          itemCount:
+                              users.length,
+                          itemBuilder:
+                              (
+                            context,
+                            index,
+                          ) {
+                            return buildUserCard(
+                              users[index],
+                            );
+                          },
+                        ),
+    );
+  }
+}
+class AdminUserManagementPage extends StatefulWidget {
+  const AdminUserManagementPage({super.key});
+
+  @override
+  State<AdminUserManagementPage> createState() =>
+      _AdminUserManagementPageState();
+}
+
+class _AdminUserManagementPageState
+    extends State<AdminUserManagementPage> {
+  bool loading = true;
+  String? error;
+  List<Map<String, dynamic>> users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    try {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+
+      final result =
+          await Supabase.instance.client.rpc('admin_list_users');
+
+      final data = List<Map<String, dynamic>>.from(result as List);
+
+      if (!mounted) return;
+
+      setState(() {
+        users = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  Future<void> changeStatus(
+    String userId,
+    String newStatus,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_account_status',
+        params: {
+          'target_user_id': userId,
+          'new_status': newStatus,
+        },
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update user: $e'),
+        ),
+      );
+    }
+  }
+
+  String readableStatus(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending approval';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return status;
+    }
+  }
+
+  Widget buildActions(Map<String, dynamic> user) {
+    final id = user['id'].toString();
+    final status = user['account_status']?.toString() ?? '';
+
+    if (status == 'pending') {
+      return Wrap(
+        spacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: () => changeStatus(id, 'approved'),
+            child: const Text('Approve'),
+          ),
+          OutlinedButton(
+            onPressed: () => changeStatus(id, 'rejected'),
+            child: const Text('Reject'),
+          ),
+        ],
+      );
+    }
+
+    if (status == 'approved') {
+      return OutlinedButton(
+        onPressed: () => changeStatus(id, 'suspended'),
+        child: const Text('Suspend'),
+      );
+    }
+
+    if (status == 'suspended' || status == 'rejected') {
+      return ElevatedButton(
+        onPressed: () => changeStatus(id, 'approved'),
+        child: const Text('Reactivate'),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            onPressed: loadUsers,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+
+                    final email =
+                        user['email']?.toString() ?? 'No email';
+
+                    final role =
+                        user['role']?.toString() ?? 'user';
+
+                    final status =
+                        user['account_status']?.toString() ?? '';
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.center,
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            const SizedBox(width: 16),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Role: $role',
+                                  ),
+                                  Text(
+                                    'Status: ${readableStatus(status)}',
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            buildActions(user),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+), '');
+bool subjectValidHeading(String value) => value.isNotEmpty && value.length <= 250 && !value.contains('\n') && !value.contains('\r') && !value.contains(r'
+  final List<Map<String, dynamic>> records;
+  final String backendBaseUrl;
+  final String Function(Map<String, dynamic>) recordTitle;
+  final String Function(Map<String, dynamic>) recordAuthor;
+  final VoidCallback onCartChanged;
+
+  const MarcCartPage({
+    super.key,
+    required this.records,
+    required this.backendBaseUrl,
+    required this.recordTitle,
+    required this.recordAuthor,
+    required this.onCartChanged,
+  });
+
+  @override
+  State<MarcCartPage> createState() => _MarcCartPageState();
+}
+
+class _MarcCartPageState extends State<MarcCartPage> {
+  bool exporting = false;
+
+  void showMessage(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> exportAll(bool ar) async {
+    if (widget.records.isEmpty) return;
+
+    final count = widget.records.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          tr(
+            ar,
+            'Download Master MARC Excel',
+            'تنزيل ملف Excel الرئيسي لـ MARC',
+          ),
+        ),
+        content: Text(
+          tr(
+            ar,
+            'Create one Excel workbook containing all $count approved record(s)? The cart will be cleared after successful download.',
+            'هل تريد إنشاء ملف Excel واحد يحتوي على جميع التسجيلات المعتمدة وعددها $count؟ سيتم تفريغ السلة بعد نجاح التنزيل.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(ar, 'Download Excel', 'تنزيل Excel')),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    setState(() => exporting = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'records': widget.records}),
+      );
+
+      if (response.statusCode != 200) {
+        showMessage(
+          tr(ar, 'Unable to create Excel workbook.', 'تعذر إنشاء ملف Excel.'),
+        );
+        return;
+      }
+
+      String filename = 'DPA_MARC_Master.xlsx';
+      final disposition = response.headers['content-disposition'];
+      if (disposition != null) {
+        final match =
+            RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match?.group(1) != null) filename = match!.group(1)!;
+      }
+
+      final Uint8List bytes = response.bodyBytes;
+      final blob = web.Blob(
+        <JSAny>[bytes.toJS].toJS,
+        web.BlobPropertyBag(
+          type:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      );
+      final objectUrl = web.URL.createObjectURL(blob);
+      final anchor = web.HTMLAnchorElement();
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      web.document.body?.appendChild(anchor);
+      anchor.click();
+      anchor.parentNode?.removeChild(anchor);
+      web.URL.revokeObjectURL(objectUrl);
+
+      setState(() => widget.records.clear());
+      widget.onCartChanged();
+    } catch (e) {
+      showMessage(tr(ar, 'Export error: $e', 'خطأ في التصدير: $e'));
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(tr(ar, 'Master MARC Cart', 'سلة MARC الرئيسية')),
+          actions: [LanguageButton(isArabic: ar)],
+        ),
+        body: widget.records.isEmpty
+            ? Center(
+                child: Text(
+                  tr(ar, 'Master MARC Cart is empty', 'سلة MARC الرئيسية فارغة'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: widget.records.length,
+                      itemBuilder: (_, i) {
+                        final record = widget.records[i];
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(child: Text('${i + 1}')),
+                            title: Text(widget.recordTitle(record)),
+                            subtitle: Text(widget.recordAuthor(record)),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                setState(() => widget.records.removeAt(i));
+                                widget.onCartChanged();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: exporting ? null : () => exportAll(ar),
+                          icon: exporting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          label: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              tr(
+                                ar,
+                                'Download All ${widget.records.length} Records as Excel',
+                                'تنزيل جميع التسجيلات وعددها ${widget.records.length} كملف Excel',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// REVIEW PAGE
+// ============================================================
+
+class MarcReviewPage extends StatefulWidget {
+  final Map<String, dynamic> record;
+  final Uint8List? previewImage;
+  const MarcReviewPage({
+    super.key,
+    required this.record,
+    this.previewImage,
+  });
+
+  @override
+  State<MarcReviewPage> createState() => _MarcReviewPageState();
+}
+
+class _MarcReviewPageState extends State<MarcReviewPage> {
+  final Map<String, TextEditingController> controllers = {};
+  final List<CustomMarcField> customFields = [];
+  bool showEmptyFields = false;
+
+  final fields = [
+    'field_020',
+    'field_041',
+    'field_050',
+    'field_082',
+    'field_100',
+    'field_110',
+    'field_245',
+    'field_250',
+    'field_264',
+    'field_300',
+    'field_490',
+    'field_500',
+    'field_502',
+    'field_504',
+    'field_505',
+    'field_520',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+    'field_949',
+  ];
+
+  final repeatable = {
+    'field_020',
+    'field_500',
+    'field_600',
+    'field_610',
+    'field_650',
+    'field_651',
+    'field_700',
+    'field_710',
+    'field_856',
+  };
+
+  String label(String f, bool ar) {
+    final map = {
+      'field_020': tr(ar, '020 — ISBN', '020 — الرقم الدولي المعياري للكتاب'),
+      'field_041': tr(ar, '041 — Language', '041 — اللغة'),
+      'field_050': tr(
+        ar,
+        '050 — LC Classification',
+        '050 — تصنيف مكتبة الكونغرس',
+      ),
+      'field_082': tr(
+        ar,
+        '082 — Dewey Decimal Classification',
+        '082 — تصنيف ديوي العشري',
+      ),
+      'field_100': tr(ar, '100 — Main Author', '100 — المؤلف الرئيسي'),
+      'field_110': tr(
+        ar,
+        '110 — Corporate Main Entry',
+        '110 — المدخل الرئيسي للهيئة',
+      ),
+      'field_245': tr(
+        ar,
+        '245 — Title & Statement of Responsibility',
+        '245 — العنوان وبيان المسؤولية',
+      ),
+      'field_250': tr(ar, '250 — Edition', '250 — الطبعة'),
+      'field_264': tr(
+        ar,
+        '264 — Publication / Production',
+        '264 — النشر / الإنتاج',
+      ),
+      'field_300': tr(
+        ar,
+        '300 — Physical Description',
+        '300 — الوصف المادي',
+      ),
+      'field_490': tr(ar, '490 — Series', '490 — السلسلة'),
+      'field_500': tr(ar, '500 — General Notes', '500 — الملاحظات العامة'),
+      'field_502': tr(
+        ar,
+        '502 — Thesis / Dissertation Note',
+        '502 — ملاحظة الرسالة / الأطروحة',
+      ),
+      'field_504': tr(
+        ar,
+        '504 — Bibliographical References / Index',
+        '504 — المراجع الببليوجرافية / الكشاف',
+        
+      ),
+      
+'field_520': tr(
+  ar,
+  '520 – Summary / Abstract',
+  '520 – الملخص / المستخلص',
+),
+      'field_505': tr(ar, '505 — Contents Note', '505 — ملاحظة المحتويات'),
+      'field_600': tr(
+        ar,
+        '600 — Personal Name Subjects',
+        '600 — رؤوس موضوعات أسماء الأشخاص',
+      ),
+      'field_610': tr(
+        ar,
+        '610 — Corporate Name Subjects',
+        '610 — رؤوس موضوعات أسماء الهيئات',
+      ),
+      'field_650': tr(ar, '650 — Topical Subjects', '650 — رؤوس الموضوعات'),
+      'field_651': tr(
+        ar,
+        '651 — Geographic Subjects',
+        '651 — الموضوعات الجغرافية',
+      ),
+      'field_700': tr(
+        ar,
+        '700 — Added Personal Entries',
+        '700 — المداخل الإضافية للأشخاص',
+      ),
+      'field_710': tr(
+        ar,
+        '710 — Added Corporate Entries',
+        '710 — المداخل الإضافية للهيئات',
+      ),
+      'field_856': tr(
+        ar,
+        '856 — Electronic Access',
+        '856 — الوصول الإلكتروني',
+      ),
+      'field_949': tr(ar, '949 — Local Call Number', '949 — رقم الاستدعاء المحلي'),
+    };
+    return map[f] ?? f;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final f in fields) {
+      final v = widget.record[f];
+      controllers[f] = TextEditingController(
+        text: v is List ? v.join('\n') : (v?.toString() ?? ''),
+      );
+    }
+    final custom = widget.record['custom_fields'];
+    if (custom is List) {
+      for (final item in custom) {
+        if (item is Map) {
+          customFields.add(
+            CustomMarcField.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+  }
+
+  Map<String, dynamic> buildRecord() {
+    final updated = Map<String, dynamic>.from(widget.record);
+    for (final f in fields) {
+      final text = controllers[f]!.text.trim();
+      updated[f] = repeatable.contains(f)
+          ? (text.isEmpty
+              ? []
+              : text
+                  .split('\n')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList())
+          : (text.isEmpty ? null : text);
+    }
+    updated['custom_fields'] =
+        customFields.map((e) => e.toJson()).toList();
+    return updated;
+  }
+
+  Future<void> addField(bool ar) async {
+    final tag = TextEditingController();
+    final ind = TextEditingController(text: '##');
+    final val = TextEditingController();
+
+    final result = await showDialog<CustomMarcField>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(ar, 'Add MARC Field', 'إضافة حقل MARC')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tag,
+              maxLength: 3,
+              decoration: const InputDecoration(
+                labelText: 'MARC Tag',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ind,
+              maxLength: 2,
+              decoration: const InputDecoration(
+                labelText: 'Indicators',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: val,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Subfields / Value',
+                hintText: r'$a Local note.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(ar, 'Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!RegExp(r'^\d{3}$').hasMatch(tag.text.trim()) ||
+                  val.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                context,
+                CustomMarcField(
+                  tag: tag.text.trim(),
+                  indicators:
+                      ind.text.trim().isEmpty ? '##' : ind.text.trim(),
+                  value: val.text.trim(),
+                ),
+              );
+            },
+            child: Text(tr(ar, 'Add Field', 'إضافة الحقل')),
+          ),
+        ],
+      ),
+    );
+
+    tag.dispose();
+    ind.dispose();
+    val.dispose();
+
+    if (result != null) setState(() => customFields.add(result));
+  }
+
+  void saveChanges(bool ar) {
+    final updated = buildRecord();
+    widget.record
+      ..clear()
+      ..addAll(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(ar, 'MARC changes saved.', 'تم حفظ تعديلات MARC.'),
+        ),
+      ),
+    );
+  }
+
+  void backToMainMenu() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: appArabic,
+      builder: (context, ar, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(ar, 'Review & Edit MARC 21', 'مراجعة وتعديل MARC 21'),
+          ),
+          actions: [
+            IconButton(
+              tooltip: tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+              onPressed: backToMainMenu,
+              icon: const Icon(Icons.home_outlined),
+            ),
+            LanguageButton(isArabic: ar),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final editor = Column(
+                  children: [
+                    Card(
+                      color: const Color(0xFFF1F5FF),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Row(children: [
+                          const Icon(Icons.edit_note, color: Color(0xFF4338CA)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(
+                            tr(ar, 'EDITABLE MARC RECORD', 'تسجيلة MARC القابلة للتعديل'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w900, fontSize: 17),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.fact_check_outlined, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                ar,
+                                'Review the populated MARC fields below. Empty fields are hidden to keep the screen clean.',
+                                'راجع حقول MARC المعبأة أدناه. تم إخفاء الحقول الفارغة للحفاظ على وضوح الشاشة.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          showEmptyFields = !showEmptyFields;
+                        });
+                      },
+                      icon: Icon(
+                        showEmptyFields
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      label: Text(
+                        showEmptyFields
+                            ? tr(ar, 'Hide Empty MARC Fields', 'إخفاء حقول MARC الفارغة')
+                            : tr(ar, 'Show Empty MARC Fields', 'إظهار حقول MARC الفارغة'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final f in fields)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label(f, ar),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: controllers[f],
+                                minLines: repeatable.contains(f) ? 2 : 1,
+                                maxLines: null,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => addField(ar),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: Text(
+                        tr(ar, '+ Add MARC Field', '+ إضافة حقل MARC'),
+                      ),
+                    ),
+                  ),
+                  if (customFields.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (int i = 0; i < customFields.length; i++)
+                      Card(
+                        child: ListTile(
+                          title: Text(
+                            '${customFields[i].tag} ${customFields[i].indicators}',
+                          ),
+                          subtitle: SelectableText(customFields[i].value),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                setState(() => customFields.removeAt(i)),
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveChanges(ar),
+                      icon: const Icon(Icons.save_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(tr(ar, 'Save Changes', 'حفظ التعديلات')),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(
+                          context,
+                          ReviewResult(
+                            record: buildRecord(),
+                            approved: true,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_outlined),
+                      label: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(
+                            ar,
+                            'Approve MARC Record',
+                            'اعتماد تسجيلة MARC',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: backToMainMenu,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(
+                        tr(ar, 'Back to Main Menu', 'العودة إلى القائمة الرئيسية'),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+                final preview = BookReviewPreviewPane(
+                  arabic: ar,
+                  controllers: controllers,
+                  cover: widget.previewImage,
+                );
+                if (constraints.maxWidth >= 1020) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 415, child: preview),
+                      const SizedBox(width: 20),
+                      Expanded(child: editor),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  preview,
+                  const SizedBox(height: 20),
+                  editor,
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _message = 'Please enter email and password.';
+      });
+      return;
+    }
+
+    if (password.length < 8) {
+      setState(() {
+        _message = 'Password must be at least 8 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      if (_isLogin) {
+  // 1. Authenticate email + password
+  final authResponse =
+      await Supabase.instance.client.auth.signInWithPassword(
+    email: email,
+    password: password,
+  );
+
+  final user = authResponse.user;
+
+  if (user == null) {
+    throw Exception('Unable to authenticate this account.');
+  }
+
+  // 2. Read approval status from user_profiles
+  final profile = await Supabase.instance.client
+      .from('user_profiles')
+      .select('account_status, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+  if (profile == null) {
+    await Supabase.instance.client.auth.signOut();
+    throw Exception(
+      'User profile was not found. Please contact the administrator.',
+    );
+  }
+
+  final accountStatus =
+      (profile['account_status'] ?? '').toString().toLowerCase();
+
+  // 3. Block accounts that have not been approved
+  if (accountStatus == 'pending') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration is awaiting administrator approval.',
+    );
+  }
+
+  if (accountStatus == 'rejected') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your registration request has been rejected. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus == 'suspended') {
+    await Supabase.instance.client.auth.signOut();
+
+    throw Exception(
+      'Your account has been suspended. Please contact the administrator.',
+    );
+  }
+
+  if (accountStatus != 'active' &&
+    accountStatus != 'approved') {
+  await Supabase.instance.client.auth.signOut();
+
+  throw Exception(
+    'Your account is not authorized to access this system.',
+  );
+}
+
+  // 4. Only approved accounts reach here
+  if (!mounted) return;
+
+  setState(() {
+    _message = 'Signed in successfully.';
+  });
+
+  Navigator.pop(context);
+} else {
+  final response = await Supabase.instance.client.auth.signUp(
+    email: email,
+    password: password,
+  );
+
+  final newUser = response.user;
+
+  if (newUser == null) {
+    throw Exception(
+      'Unable to create the account. Please try again.',
+    );
+  }
+
+  // If Supabase automatically created a session,
+  // immediately sign the new user out.
+  // The user must first be approved by an administrator.
+  if (response.session != null) {
+    await Supabase.instance.client.auth.signOut();
+  }
+
+  if (!mounted) return;
+
+  setState(() {
+    if (response.session == null) {
+      _message =
+          'Registration submitted successfully. '
+          'Please confirm your email if required. '
+          'Your account is awaiting administrator approval.';
+    } else {
+      _message =
+          'Registration submitted successfully. '
+          'Your account is awaiting administrator approval.';
+    }
+  });
+}
+    } on AuthException catch (e) {
+      setState(() {
+        _message = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _message = 'Something went wrong. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(
+            ar,
+            _isLogin ? 'Sign In' : 'Create Account',
+            _isLogin ? 'تسجيل الدخول' : 'إنشاء حساب',
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 460,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Welcome Back'
+                            : 'Create Your Create Your MARC AI Account',
+                        _isLogin
+                            ? 'مرحباً بعودتك'
+                            : 'إنشاء حساب MARC AI',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        _isLogin
+                            ? 'Sign in to access the MARC AI Assistant.'
+                            : 'Create an account to receive your free trial.',
+                        _isLogin
+                            ? 'سجل الدخول للوصول إلى مساعد MARC الذكي.'
+                            : 'أنشئ حساباً للحصول على التجربة المجانية.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Email',
+                          'البريد الإلكتروني',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.email_outlined),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          ar,
+                          'Password',
+                          'كلمة المرور',
+                        ),
+                        prefixIcon:
+                            const Icon(Icons.lock_outline),
+                        border:
+                            const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_message != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius:
+                              BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton(
+                      onPressed:
+                          _loading ? null : _submit,
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                tr(
+                                  ar,
+                                  _isLogin
+                                      ? 'Sign In'
+                                      : 'Create Account',
+                                  _isLogin
+                                      ? 'تسجيل الدخول'
+                                      : 'إنشاء حساب',
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isLogin =
+                                    !_isLogin;
+                                _message = null;
+                              });
+                            },
+                      child: Text(
+                        tr(
+                          ar,
+                          _isLogin
+                              ? 'New user? Create an account'
+                              : 'Already have an account? Sign in',
+                          _isLogin
+                              ? 'مستخدم جديد؟ أنشئ حساباً'
+                              : 'لديك حساب بالفعل؟ سجل الدخول',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tr(
+                        ar,
+                        'Free trial: 3 MARC records per registered account.',
+                        'التجربة المجانية: 3 سجلات MARC لكل حساب مسجل.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = appArabic.value;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr(ar, 'My Account', 'حسابي'),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 520,
+            ),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.account_circle_outlined,
+                      size: 72,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      tr(ar, 'MARC AI Account', 'حساب MARC AI'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    ListTile(
+                      leading: const Icon(Icons.email_outlined),
+                      title: Text(
+                        tr(ar, 'Email', 'البريد الإلكتروني'),
+                      ),
+                      subtitle: Text(
+                        user?.email ?? '-',
+                      ),
+                    ),
+
+                    const Divider(),
+
+                    
+FutureBuilder<Map<String, dynamic>>(
+  future: () async {
+    final currentUser =
+        Supabase.instance.client.auth.currentUser;
+
+    if (currentUser == null) {
+      return <String, dynamic>{
+        'role': 'user',
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    // Get role
+    final profile = await Supabase.instance.client
+        .from('user_profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+    final role =
+        profile?['role']?.toString() ?? 'user';
+
+    // Super Admin
+    if (role == 'super_admin') {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'Administrator',
+        'used': 0,
+        'remaining': null,
+        'unlimited': true,
+      };
+    }
+
+    // Get active subscription
+    final subscription =
+        await Supabase.instance.client
+            .from('user_subscriptions')
+            .select(
+              'package_id, records_used',
+            )
+            .eq('user_id', currentUser.id)
+            .eq('active', true)
+            .maybeSingle();
+
+    if (subscription == null) {
+      return <String, dynamic>{
+        'role': role,
+        'package_name': 'No package',
+        'used': 0,
+        'remaining': 0,
+        'unlimited': false,
+      };
+    }
+
+    final packageId =
+        subscription['package_id'];
+
+    final used =
+        (subscription['records_used'] ?? 0) as int;
+
+    // Get assigned package
+    final package =
+        await Supabase.instance.client
+            .from('packages')
+            .select()
+            .eq('id', packageId)
+            .maybeSingle();
+
+    final packageName =
+        package?['name']?.toString() ??
+        package?['code']?.toString().toUpperCase() ??
+        'Package';
+
+    final unlimited =
+        package?['unlimited'] == true;
+
+    final dynamic limitValue =
+        package?['record_limit'] ??
+        package?['records_limit'] ??
+        package?['marc_limit'];
+
+    final int limit =
+        limitValue is int
+            ? limitValue
+            : int.tryParse(
+                  limitValue?.toString() ?? '',
+                ) ??
+                0;
+
+    final remaining =
+        unlimited
+            ? null
+            : (limit - used < 0
+                ? 0
+                : limit - used);
+
+    return <String, dynamic>{
+      'role': role,
+      'package_name': packageName,
+      'used': used,
+      'remaining': remaining,
+      'unlimited': unlimited,
+    };
+  }(),
+
+  builder: (context, snapshot) {
+    if (snapshot.connectionState ==
+        ConnectionState.waiting) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final data =
+        snapshot.data ??
+        <String, dynamic>{};
+
+    final packageName =
+        data['package_name']?.toString() ??
+        'No package';
+
+    final used =
+        data['used'] ?? 0;
+
+    final unlimited =
+        data['unlimited'] == true;
+
+    final remaining =
+        data['remaining'];
+
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.workspace_premium_outlined,
+          ),
+          title: Text(
+            tr(ar, 'Plan', 'الخطة'),
+          ),
+          subtitle: Text(packageName),
+        ),
+
+        const Divider(),
+
+        ListTile(
+          leading: const Icon(
+            Icons.auto_awesome_outlined,
+          ),
+          title: Text(
+            tr(
+              ar,
+              'MARC Records Access',
+              'صلاحية سجلات MARC',
+            ),
+          ),
+          subtitle: Text(
+            unlimited
+                ? tr(
+                    ar,
+                    'Unlimited MARC records',
+                    'سجلات MARC غير محدودة',
+                  )
+                : tr(
+                    ar,
+                    'Used: $used • Remaining: ${remaining ?? 0}',
+                    'المستخدم: $used • المتبقي: ${remaining ?? 0}',
+                  ),
+          ),
+        ),
+
+        const Divider(),
+      ],
+    );
+  },
+),
+FutureBuilder<Map<String, dynamic>?>(
+  future: Supabase.instance.client
+      .from('user_profiles')
+      .select('role')
+      .eq(
+        'id',
+        Supabase.instance.client.auth.currentUser!.id,
+      )
+      .maybeSingle(),
+  builder: (context, snapshot) {
+    final profile = snapshot.data;
+    final role = profile?['role']?.toString();
+
+    final isAdmin =
+        role == 'admin' ||
+        role == 'super_admin';
+
+    if (!isAdmin) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        ElevatedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const AdminDashboardPage(),
+              ),
+            );
+          },
+          icon: const Icon(
+            Icons.admin_panel_settings_outlined,
+          ),
+          label: Text(
+            tr(
+              ar,
+              'Admin Dashboard',
+              'لوحة تحكم المسؤول',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  },
+),
+
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Supabase.instance.client.auth.signOut();
+
+                        if (!context.mounted) return;
+
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(
+                        tr(ar, 'Sign Out', 'تسجيل الخروج'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+class AdminDashboardPage extends StatefulWidget {
+  const AdminDashboardPage({super.key});
+
+  @override
+  State<AdminDashboardPage> createState() =>
+      _AdminDashboardPageState();
+}
+
+class _AdminDashboardPageState
+    extends State<AdminDashboardPage> {
+  bool loading = true;
+  String? errorMessage;
+
+  List<Map<String, dynamic>> users = [];
+
+  final List<String> packageCodes = [
+    'free',
+    'basic',
+    'professional',
+    'institutional',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await Supabase.instance.client
+          .rpc('admin_get_users');
+
+      final List<dynamic> data =
+          result as List<dynamic>;
+
+      setState(() {
+        users = data
+            .map(
+              (item) =>
+                  Map<String, dynamic>.from(
+                item as Map,
+              ),
+            )
+            .toList();
+
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> changePackage(
+    Map<String, dynamic> user,
+    String packageCode,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_package',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_package_code':
+              packageCode,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'User package updated successfully.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change package: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> changeStatus(
+    Map<String, dynamic> user,
+    String status,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_user_status',
+        params: {
+          'target_user_id':
+              user['user_id'],
+          'new_status':
+              status,
+        },
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'User status changed to $status.',
+          ),
+        ),
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to change user status: $e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget buildUserCard(
+    Map<String, dynamic> user,
+  ) {
+    final bool unlimited =
+        user['unlimited'] == true;
+        final bool isSuperAdmin =
+    user['role']?.toString() == 'super_admin';
+
+    final int used =
+        (user['records_used'] ?? 0) as int;
+
+    final dynamic remaining =
+        user['remaining_records'];
+
+    final String packageName =
+        user['package_name']
+                ?.toString() ??
+            'No package';
+
+    final String packageCode =
+        user['package_code']
+                ?.toString() ??
+            'free';
+
+    final String status =
+        user['account_status']
+                ?.toString() ??
+            'active';
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: Padding(
+        padding:
+            const EdgeInsets.all(
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  child:
+                      Icon(
+                    Icons.person_outline,
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 12,
+                ),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user['email']
+                                ?.toString() ??
+                            '-',
+                        style:
+                            const TextStyle(
+                          fontSize: 17,
+                          fontWeight:
+                              FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 4,
+                      ),
+
+                      Text(
+                        'Role: ${user['role'] ?? 'user'}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                Chip(
+                  label: Text(
+                    status.toUpperCase(),
+                  ),
+                ),
+              ],
+            ),
+
+            const Divider(
+              height: 30,
+            ),
+
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                Text(
+                  'Package: $packageName',
+                ),
+
+                Text(
+                  'Used: $used',
+                ),
+
+                Text(
+                  unlimited
+                      ? 'Remaining: Unlimited'
+                      : 'Remaining: ${remaining ?? 0}',
+                ),
+              ],
+            ),
+
+            const SizedBox(
+              height: 18,
+            ),
+
+            DropdownButtonFormField<String>(
+              value:
+                  packageCodes.contains(
+                packageCode,
+              )
+                      ? packageCode
+                      : 'free',
+              decoration:
+                  const InputDecoration(
+                labelText:
+                    'Assign Package',
+                border:
+                    OutlineInputBorder(),
+              ),
+              items:
+                  packageCodes
+                      .map(
+                        (code) =>
+                            DropdownMenuItem(
+                          value: code,
+                          child: Text(
+                            code.toUpperCase(),
+                          ),
+                        ),
+                      )
+                      .toList(),
+              onChanged: isSuperAdmin
+    ? null
+    : (value) async {
+        if (value == null || value == packageCode) {
+          return;
+        }
+
+        await changePackage(
+          user,
+          value,
+        );
+      },
+            ),
+
+            const SizedBox(
+              height: 14,
+            ),
+
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'active'
+        ? null
+        : () => changeStatus(
+              user,
+              'active',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Activate',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'suspended'
+        ? null
+        : () => changeStatus(
+              user,
+              'suspended',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.pause_circle_outline,
+                  ),
+                  label:
+                      const Text(
+                    'Suspend',
+                  ),
+                ),
+
+                OutlinedButton.icon(
+                  onPressed: isSuperAdmin
+    ? null
+    : status == 'disabled'
+        ? null
+        : () => changeStatus(
+              user,
+              'disabled',
+            ),
+                  icon:
+                      const Icon(
+                    Icons.block_outlined,
+                  ),
+                  label:
+                      const Text(
+                    'Disable',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text(
+          'MARC AI Admin Dashboard',
+        ),
+        actions: [
+  IconButton(
+    tooltip: 'User Management',
+    icon: const Icon(Icons.manage_accounts_outlined),
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminUserManagementPage(),
+        ),
+      );
+    },
+  ),
+
+  IconButton(
+    tooltip: 'Refresh',
+    onPressed: loadUsers,
+    icon: const Icon(
+      Icons.refresh,
+    ),
+  ),
+],
+      ),
+
+      body:
+          loading
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(),
+                )
+              : errorMessage != null
+                  ? Center(
+                      child:
+                          Padding(
+                        padding:
+                            const EdgeInsets.all(
+                          24,
+                        ),
+                        child:
+                            Text(
+                          errorMessage!,
+                          textAlign:
+                              TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : users.isEmpty
+                      ? const Center(
+                          child:
+                              Text(
+                            'No users found.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding:
+                              const EdgeInsets.all(
+                            18,
+                          ),
+                          itemCount:
+                              users.length,
+                          itemBuilder:
+                              (
+                            context,
+                            index,
+                          ) {
+                            return buildUserCard(
+                              users[index],
+                            );
+                          },
+                        ),
+    );
+  }
+}
+class AdminUserManagementPage extends StatefulWidget {
+  const AdminUserManagementPage({super.key});
+
+  @override
+  State<AdminUserManagementPage> createState() =>
+      _AdminUserManagementPageState();
+}
+
+class _AdminUserManagementPageState
+    extends State<AdminUserManagementPage> {
+  bool loading = true;
+  String? error;
+  List<Map<String, dynamic>> users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    try {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+
+      final result =
+          await Supabase.instance.client.rpc('admin_list_users');
+
+      final data = List<Map<String, dynamic>>.from(result as List);
+
+      if (!mounted) return;
+
+      setState(() {
+        users = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  Future<void> changeStatus(
+    String userId,
+    String newStatus,
+  ) async {
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_set_account_status',
+        params: {
+          'target_user_id': userId,
+          'new_status': newStatus,
+        },
+      );
+
+      await loadUsers();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update user: $e'),
+        ),
+      );
+    }
+  }
+
+  String readableStatus(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending approval';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return status;
+    }
+  }
+
+  Widget buildActions(Map<String, dynamic> user) {
+    final id = user['id'].toString();
+    final status = user['account_status']?.toString() ?? '';
+
+    if (status == 'pending') {
+      return Wrap(
+        spacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: () => changeStatus(id, 'approved'),
+            child: const Text('Approve'),
+          ),
+          OutlinedButton(
+            onPressed: () => changeStatus(id, 'rejected'),
+            child: const Text('Reject'),
+          ),
+        ],
+      );
+    }
+
+    if (status == 'approved') {
+      return OutlinedButton(
+        onPressed: () => changeStatus(id, 'suspended'),
+        child: const Text('Suspend'),
+      );
+    }
+
+    if (status == 'suspended' || status == 'rejected') {
+      return ElevatedButton(
+        onPressed: () => changeStatus(id, 'approved'),
+        child: const Text('Reactivate'),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            onPressed: loadUsers,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+
+                    final email =
+                        user['email']?.toString() ?? 'No email';
+
+                    final role =
+                        user['role']?.toString() ?? 'user';
+
+                    final status =
+                        user['account_status']?.toString() ?? '';
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.center,
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            const SizedBox(width: 16),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Role: $role',
+                                  ),
+                                  Text(
+                                    'Status: ${readableStatus(status)}',
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            buildActions(user),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+) && RegExp(r'[\u0600-\u06ff]').hasMatch(value);
+
 class MarcCartPage extends StatefulWidget {
   final List<Map<String, dynamic>> records;
   final String backendBaseUrl;
