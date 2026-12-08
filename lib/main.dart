@@ -2408,6 +2408,8 @@ Future<void> generateAiSummary(bool ar) async {
       copy['custom_fields'] = List<dynamic>.from(copy['custom_fields']);
     }
 
+    final coverBytes = showcaseCover;
+    if (coverBytes != null) copy['_preview_cover'] = coverBytes;
     setState(() {
       marcCart.add(copy);
       wizardStep = 0;
@@ -2646,25 +2648,93 @@ class MarcCartPage extends StatefulWidget {
 
 class _MarcCartPageState extends State<MarcCartPage> {
   bool exporting = false;
+  final Set<Map<String,dynamic>> selected = {};
   final Set<String> filterSubjects = {};
   final Set<String> filterDdc = {};
-  String filterQuery = '';
-  bool matchesSubject(Map<String,dynamic> record) {
-    final headings = [record['main_subject'], record['specialized_subject'], record['additional_subjects'], record['field_650']].join(' ');
-    final group = subjectGroup((record['field_082'] ?? '').toString());
-    return (filterSubjects.isEmpty || filterSubjects.any((x) => headings.contains(x))) &&
-      (filterDdc.isEmpty || filterDdc.contains(group));
-  }
+  final Set<String> filterLanguages = {};
+  final Set<String> filterMaterials = {};
+  String query = '';
+  String subjectQuery = '';
+  Map<String,dynamic>? active;
 
+  String value(Map<String,dynamic> r,String key) {
+    final v = r[key];
+    return v is List ? v.join('\n') : (v?.toString() ?? '');
+  }
+  String ddc(Map<String,dynamic> r) {
+    final raw = value(r,'field_082');
+    return (RegExp(r'\$a\s*(\d{3}(?:\.\d+)?)').firstMatch(raw) ?? RegExp(r'^\s*(\d{3}(?:\.\d+)?)').firstMatch(raw))?.group(1) ?? raw;
+  }
+  String language(Map<String,dynamic> r) {
+    if (subjectArabic(r)) return 'Arabic';
+    final l = value(r,'language').toLowerCase();
+    if (['english','eng','en','الإنجليزية'].contains(l) || RegExp(r'\beng\b').hasMatch(value(r,'field_041'))) return 'English';
+    return value(r,'language').isEmpty ? 'Unknown' : value(r,'language');
+  }
+  String material(Map<String,dynamic> r) => value(r,'material_type').isEmpty ? 'Unknown' : value(r,'material_type');
+  List<String> headings(Map<String,dynamic> r) {
+    final result = <String>{};
+    for (final k in ['main_subject','specialized_subject','additional_subjects','field_650']) {
+      for (final line in value(r,k).split('\n')) {
+        final clean = line.replaceFirst(RegExp(r'^650\s+..\s+\$a\s*'), '').trim().replaceFirst(RegExp(r'\.$'), '');
+        if (clean.isNotEmpty) result.add(clean);
+      }
+    }
+    return result.toList();
+  }
+  bool matches(Map<String,dynamic> r) {
+    final h = headings(r);
+    final haystack = [widget.recordTitle(r),widget.recordAuthor(r),value(r,'field_020'),ddc(r),...h].join(' ').toLowerCase();
+    return haystack.contains(query.toLowerCase()) &&
+      (filterSubjects.isEmpty || filterSubjects.any(h.contains)) &&
+      (filterDdc.isEmpty || filterDdc.any((x) => ddc(r).startsWith(x))) &&
+      (filterLanguages.isEmpty || filterLanguages.contains(language(r))) &&
+      (filterMaterials.isEmpty || filterMaterials.contains(material(r)));
+  }
+  Uint8List? cover(Map<String,dynamic> r) {
+    final v = r['_preview_cover'];
+    return v is Uint8List && v.isNotEmpty ? v : null;
+  }
+  Widget coverWidget(Map<String,dynamic> r,double width,double height) {
+    final image = cover(r);
+    return SizedBox(width: width,height: height,child: image == null
+      ? const Card(child: Icon(Icons.menu_book_outlined,size: 28))
+      : ClipRRect(borderRadius: BorderRadius.circular(8),child: Image.memory(image,fit: BoxFit.contain,errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined))));
+  }
   void showMessage(String m) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
-
-  Future<void> exportAll(bool ar) async {
-    if (widget.records.isEmpty) return;
-
-    final count = widget.records.length;
+  Future<void> edit(Map<String,dynamic> r,bool ar) async {
+    final draft = Map<String,dynamic>.from(r);
+    final result = await Navigator.push<ReviewResult>(context,MaterialPageRoute(builder: (_) => MarcReviewPage(record: draft,previewImage: cover(r))));
+    if (!mounted || result == null || !result.approved) return;
+    setState(() {
+      final image = r['_preview_cover'];
+      r..clear()..addAll(result.record);
+      if (image != null) r['_preview_cover'] = image;
+    });
+    widget.onCartChanged();
+    showMessage(tr(ar,'Record updated and approved.','تم تحديث واعتماد التسجيلة.'));
+  }
+  Future<void> removeRecords(List<Map<String,dynamic>> records,bool ar) async {
+    if (records.isEmpty || exporting) return;
+    final count = records.length;
+    final confirmed = await showDialog<bool>(context: context,builder: (ctx) => AlertDialog(
+      title: Text(tr(ar,'Remove records?','حذف التسجيلات؟')),
+      content: Text(tr(ar,'Remove $count record(s) from this cart?','حذف $count تسجيلة من السلة؟')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx,false),child: Text(tr(ar,'Cancel','إلغاء'))),FilledButton(onPressed: () => Navigator.pop(ctx,true),child: Text(tr(ar,'Remove','حذف')))]));
+    if (!mounted || confirmed != true) return;
+    setState(() {
+      widget.records.removeWhere(records.contains);
+      selected.removeAll(records);
+      if (records.contains(active)) active = null;
+    });
+    widget.onCartChanged();
+  }
+  Future<void> exportAll(bool ar, List<Map<String,dynamic>> records) async {
+    if (records.isEmpty || exporting) return;
+    final count = records.length;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -2678,8 +2748,8 @@ class _MarcCartPageState extends State<MarcCartPage> {
         content: Text(
           tr(
             ar,
-            'Create one Excel workbook containing all $count approved record(s)? The cart will be cleared after successful download.',
-            'هل تريد إنشاء ملف Excel واحد يحتوي على جميع التسجيلات المعتمدة وعددها $count؟ سيتم تفريغ السلة بعد نجاح التنزيل.',
+            'Create one Excel workbook containing $count approved record(s)? Records will be retained.',
+            'هل تريد إنشاء ملف Excel يحتوي على $count تسجيلة؟ ستبقى التسجيلات في السلة.',
           ),
         ),
         actions: [
@@ -2695,7 +2765,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
       ),
     );
 
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
 
     setState(() => exporting = true);
 
@@ -2703,7 +2773,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
       final response = await http.post(
         Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'records': widget.records}),
+        body: jsonEncode({'records': records.map((r) => Map<String,dynamic>.from(r)..remove('_preview_cover')).toList()}),
       );
 
       if (response.statusCode != 200) {
@@ -2738,8 +2808,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
       anchor.parentNode?.removeChild(anchor);
       web.URL.revokeObjectURL(objectUrl);
 
-      setState(() => widget.records.clear());
-      widget.onCartChanged();
+      showMessage(tr(ar, 'Excel downloaded. Records retained.', 'تم تنزيل الملف والاحتفاظ بالتسجيلات.'));
     } catch (e) {
       showMessage(tr(ar, 'Export error: $e', 'خطأ في التصدير: $e'));
     } finally {
@@ -2747,105 +2816,121 @@ class _MarcCartPageState extends State<MarcCartPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: appArabic,
-      builder: (context, ar, _) => Scaffold(
-        appBar: AppBar(
-          title: Text(tr(ar, 'Master MARC Cart', 'سلة MARC الرئيسية')),
-          actions: [LanguageButton(isArabic: ar)],
-        ),
-        body: widget.records.isEmpty
-            ? Center(
-                child: Text(
-                  tr(ar, 'Master MARC Cart is empty', 'سلة MARC الرئيسية فارغة'),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: ExpansionTile(
-                      title: Text(tr(ar, 'Subject & DDC filters', 'تصفية الموضوعات وتصنيف ديوي')),
-                      children: [
-                        TextField(decoration: InputDecoration(labelText: tr(ar, 'Search subjects', 'البحث عن الموضوعات')), onChanged: (v) => setState(() => filterQuery = v.trim())),
-                        SizedBox(height: 150, child: ListView(children: <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...widget.records.expand((r) => r['additional_subjects'] is List ? (r['additional_subjects'] as List).map((x) => x.toString()) : <String>[])}.where((x) => x.contains(filterQuery)).map((x) => CheckboxListTile(title: Text(x), value: filterSubjects.contains(x), onChanged: exporting ? null : (v) => setState(() { if (v == true) { filterSubjects.add(x); } else { filterSubjects.remove(x); } }))).toList())),
-                        Wrap(spacing: 5, children: subjectLegal.keys.map((x) => FilterChip(label: Text(x), selected: filterDdc.contains(x), onSelected: exporting ? null : (v) => setState(() { if (v) { filterDdc.add(x); } else { filterDdc.remove(x); } }))).toList()),
-                        TextButton(onPressed: exporting ? null : () => setState(() {filterSubjects.clear(); filterDdc.clear();}), child: Text(tr(ar, 'Clear filters', 'مسح التصفية'))),
-                      ],
-                    ),
-                  ),
-                  Text(tr(ar, 'Showing ' + widget.records.where(matchesSubject).length.toString() + ' of ' + widget.records.length.toString(), 'عدد النتائج: ' + widget.records.where(matchesSubject).length.toString())),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: widget.records.length,
-                      itemBuilder: (_, i) {
-                        final record = widget.records[i];
-                        if (!matchesSubject(record)) return const SizedBox.shrink();
-                        return Card(
-                          child: ListTile(
-                            leading: CircleAvatar(child: Text('${i + 1}')),
-                            title: Text(widget.recordTitle(record)),
-                            subtitle: Text([widget.recordAuthor(record), record['main_subject'], record['specialized_subject']].where((x) => x != null && x.toString().isNotEmpty).join(' • ')),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () {
-                                setState(() => widget.records.removeAt(i));
-                                widget.onCartChanged();
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: exporting ? null : () => exportAll(ar),
-                          icon: exporting
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.download_outlined),
-                          label: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              tr(
-                                ar,
-                                'Download All ${widget.records.length} Records as Excel',
-                                'تنزيل جميع التسجيلات وعددها ${widget.records.length} كملف Excel',
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
+
+  Widget chips(List<String> options,Set<String> target) => Wrap(spacing: 6,runSpacing: 4,children: options.map((x) => FilterChip(label: Text(x),selected: target.contains(x),onSelected: exporting ? null : (v) => setState(() { if(v) {target.add(x);} else {target.remove(x);} }))).toList());
+  Widget filters(bool ar) {
+    final all = widget.records;
+    final subjects = <String>{...all.expand(headings)}.toList()..sort();
+    final codes = <String>{...all.map(ddc).where((x) => x.isNotEmpty).map((x) => x.length >= 3 ? x.substring(0,3) : x)}.toList()..sort();
+    return ExpansionTile(title: Text(tr(ar,'Filters: language, material, DDC and subjects','تصفية اللغة والنوع وتصنيف ديوي والموضوعات')),children: [
+      Text(tr(ar,'Language','اللغة')),chips(<String>{...all.map(language)}.toList(),filterLanguages),
+      Text(tr(ar,'Material type','نوع المادة')),chips(<String>{...all.map(material)}.toList(),filterMaterials),
+      Text(tr(ar,'DDC','تصنيف ديوي')),chips(codes,filterDdc),
+      TextField(decoration: InputDecoration(labelText: tr(ar,'Search subject headings','البحث في الموضوعات')),onChanged: (v) => setState(() => subjectQuery = v)),
+      SizedBox(height: 130,child: SingleChildScrollView(child: chips(subjects.where((x) => x.toLowerCase().contains(subjectQuery.toLowerCase())).toList(),filterSubjects))),
+      TextButton(onPressed: () => setState(() {filterLanguages.clear();filterMaterials.clear();filterDdc.clear();filterSubjects.clear();}),child: Text(tr(ar,'Clear filters','مسح التصفية'))),
+    ]);
   }
+  Widget statistic(String label,int count) => Chip(label: Text('$label: $count'));
+  Widget preview(Map<String,dynamic> r,bool ar) {
+    final fields = r.entries.where((e) => e.key.startsWith('field_') && value(r,e.key).trim().isNotEmpty).toList()..sort((a,b) => a.key.compareTo(b.key));
+    final details = <String,String>{
+      tr(ar,'Title','العنوان'): widget.recordTitle(r),
+      tr(ar,'Author','المؤلف'): widget.recordAuthor(r),
+      'ISBN': value(r,'field_020'),
+      tr(ar,'Language','اللغة'): language(r),
+      tr(ar,'Material','النوع'): material(r),
+      'DDC': ddc(r),
+      tr(ar,'Call number','رقم الاستدعاء'): value(r,'field_949'),
+      tr(ar,'Publication','النشر'): value(r,'field_264'),
+      tr(ar,'Physical description','الوصف المادي'): value(r,'field_300'),
+      tr(ar,'Main subject','الموضوع الرئيسي'): value(r,'main_subject'),
+      tr(ar,'Specialized subject','الموضوع التخصصي'): value(r,'specialized_subject'),
+      tr(ar,'Summary','الملخص'): value(r,'field_520'),
+      tr(ar,'Contents','المحتويات'): value(r,'field_505'),
+    };
+    return Card(child: Padding(padding: const EdgeInsets.all(16),child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start,children: [
+        coverWidget(r,100,140),const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+          Text(widget.recordTitle(r),style: Theme.of(context).textTheme.titleLarge),
+          Text(widget.recordAuthor(r)),const SizedBox(height: 8),
+          Chip(avatar: const Icon(Icons.verified_outlined,size: 16),label: Text(tr(ar,'Approved','معتمد'))),
+          Text('DDC: ' + ddc(r)),
+          OutlinedButton.icon(onPressed: exporting ? null : () => edit(r,ar),icon: const Icon(Icons.edit_outlined),label: Text(tr(ar,'Edit record','تعديل التسجيلة'))),
+        ])),
+      ]),
+      const Divider(),
+      Text(tr(ar,'Book details','بيانات الكتاب'),style: Theme.of(context).textTheme.titleMedium),
+      for (final e in details.entries.where((e) => e.value.trim().isNotEmpty))
+        Padding(padding: const EdgeInsets.only(bottom: 12),child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [Text(e.key,style: const TextStyle(fontWeight: FontWeight.bold)),SelectableText(e.value)])),
+      ExpansionTile(title: Text(tr(ar,'MARC 21 — complete record','تسجيلة MARC 21 الكاملة')),children: [
+        for (final e in fields) Padding(padding: const EdgeInsets.only(bottom: 8),child: SelectableText(value(r,e.key),style: const TextStyle(fontFamily: 'monospace'))),
+        if (r['custom_fields'] is List)
+          for (final item in r['custom_fields'] as List)
+            if (item is Map) SelectableText([item['tag'],item['indicators'],item['value']].join(' ')),
+      ]),
+      ExpansionTile(title: Text(tr(ar,'Subject headings','رؤوس الموضوعات')),children: [
+        for (final x in headings(r)) ListTile(dense: true,leading: const Icon(Icons.label_outline),title: SelectableText(x)),
+      ]),
+    ])));
+  }
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: appArabic,
+    builder: (context,ar,_) {
+      final all = widget.records;
+      final visible = all.where(matches).toList();
+      final current = visible.contains(active) ? active : (visible.isEmpty ? null : visible.first);
+      final chosen = all.where(selected.contains).toList();
+      final visibleSelected = visible.isNotEmpty && visible.every(selected.contains);
+      return Scaffold(
+        appBar: AppBar(title: Text(tr(ar,'Master Records Dashboard','لوحة التسجيلات الرئيسية')),actions: [LanguageButton(isArabic: ar)]),
+        body: all.isEmpty ? Center(child: Text(tr(ar,'No approved records yet','لا توجد تسجيلات معتمدة'))) : Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(12,8,12,0),child: Wrap(spacing: 8,children: [
+            statistic(tr(ar,'Total','الإجمالي'),all.length),
+            statistic(tr(ar,'Arabic','العربية'),all.where((r) => language(r) == 'Arabic').length),
+            statistic(tr(ar,'English','الإنجليزية'),all.where((r) => language(r) == 'English').length),
+            statistic(tr(ar,'Selected','المحدد'),chosen.length),
+            statistic(tr(ar,'Showing','النتائج'),visible.length),
+            for (final type in <String>{...all.map(material)}) statistic(type,all.where((r) => material(r) == type).length),
+          ])),
+          Padding(padding: const EdgeInsets.all(12),child: TextField(decoration: InputDecoration(prefixIcon: const Icon(Icons.search),labelText: tr(ar,'Search title, author, ISBN or subject','البحث بالعنوان أو المؤلف أو ISBN أو الموضوع'),border: const OutlineInputBorder()),onChanged: (v) => setState(() => query = v))),
+          Expanded(child: LayoutBuilder(builder: (context,constraints) {
+            final listing = ListView(children: [
+              filters(ar),
+              CheckboxListTile(title: Text(tr(ar,'Select all visible records','تحديد جميع النتائج')),value: visibleSelected,onChanged: exporting || visible.isEmpty ? null : (v) => setState(() { if (v == true) {selected.addAll(visible);} else {selected.removeAll(visible);} })),
+              for (final r in visible)
+                Card(color: identical(r,current) ? Theme.of(context).colorScheme.primaryContainer : null,child: ListTile(
+                  leading: Checkbox(value: selected.contains(r),onChanged: exporting ? null : (v) => setState(() {if (v == true) {selected.add(r);} else {selected.remove(r);} })),
+                  title: Text(widget.recordTitle(r)),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [Text(widget.recordAuthor(r)),Text([language(r),ddc(r),value(r,'main_subject')].where((x) => x.isNotEmpty).join(' • '))]),
+                  trailing: IconButton(icon: const Icon(Icons.delete_outline),onPressed: exporting ? null : () => removeRecords([r],ar)),
+                  onTap: () => setState(() => active = r),
+                )),
+              if (visible.isEmpty) Padding(padding: const EdgeInsets.all(16),child: Text(tr(ar,'No matching records','لا توجد نتائج مطابقة'))),
+              if (constraints.maxWidth < 850 && current != null) preview(current,ar),
+            ]);
+            if (constraints.maxWidth < 850) return listing;
+            return Row(crossAxisAlignment: CrossAxisAlignment.start,children: [
+              SizedBox(width: constraints.maxWidth * .40,child: listing),
+              const VerticalDivider(width: 12),
+              Expanded(child: current == null ? const SizedBox() : SingleChildScrollView(child: preview(current,ar))),
+            ]);
+          })),
+          SafeArea(top: false,child: Padding(padding: const EdgeInsets.all(12),child: Wrap(spacing: 8,runSpacing: 8,alignment: WrapAlignment.center,children: [
+            FilledButton.icon(onPressed: exporting || chosen.isEmpty ? null : () => exportAll(ar,chosen),icon: const Icon(Icons.download),label: Text(tr(ar,'Export selected','تصدير المحدد') + ' (' + chosen.length.toString() + ')')),
+            OutlinedButton.icon(onPressed: exporting ? null : () => exportAll(ar,List<Map<String,dynamic>>.from(all)),icon: const Icon(Icons.file_download_outlined),label: Text(tr(ar,'Export all Excel','تصدير الكل Excel') + ' (' + all.length.toString() + ')')),
+            TextButton.icon(onPressed: exporting ? null : () => removeRecords(List<Map<String,dynamic>>.from(all),ar),icon: const Icon(Icons.delete_sweep_outlined),label: Text(tr(ar,'Clear cart','تفريغ السلة'))),
+            if (exporting) const CircularProgressIndicator(),
+          ]))),
+        ]),
+      );
+    },
+  );
 }
 
-// ============================================================
 // REVIEW PAGE
-// ============================================================
-
 class MarcReviewPage extends StatefulWidget {
   final Map<String, dynamic> record;
   final Uint8List? previewImage;
