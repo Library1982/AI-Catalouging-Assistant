@@ -2597,6 +2597,33 @@ Future<void> generateAiSummary(bool ar) async {
 // CART PAGE
 // ============================================================
 
+const subjectMain = ['القانون','العلوم الشرطية','العلوم الأمنية','العلوم الجنائية','الاقتصاد','الإدارة','القيادة','الذكاء الاصطناعي','الأمن السيبراني','تكنولوجيا المعلومات','علم الاجتماع','علم النفس','التربية والتعليم','العلوم السياسية','علوم المكتبات والمعلومات','الدراسات الإسلامية','التاريخ','الأدب','العلوم','أخرى'];
+const subjectLegal = <String,List<String>>{
+'340':['مبادئ القانون','فلسفة القانون','القانون المقارن','نظرية القانون'],
+'341':['القانون الدولي','القانون الدولي العام','القانون الدولي الإنساني','المعاهدات الدولية'],
+'342':['القانون الدستوري والإداري','القانون الدستوري','القانون الإداري','حقوق الإنسان'],
+'343':['القانون المالي','القانون الضريبي','القانون العسكري','التشريعات الجمركية'],
+'344':['قانون العمل','التشريعات الاجتماعية','القانون البيئي','القانون الصحي','التشريعات التعليمية'],
+'345':['القانون الجنائي','قانون العقوبات','الإجراءات الجزائية','المسؤولية الجنائية','الجرائم الإلكترونية'],
+'346':['القانون الخاص','القانون المدني','القانون التجاري','قانون الشركات','الأحوال الشخصية','الملكية الفكرية'],
+'347':['قانون المرافعات','التنظيم القضائي','الإثبات المدني','التحكيم'],
+'348':['التشريعات','اللوائح القانونية','الأحكام القضائية'],
+'349':['قوانين الدول','الأنظمة القانونية','القانون الإماراتي','القانون المصري'],
+};
+bool subjectArabic(Map<String,dynamic> record) {
+  final lang = (record['language'] ?? '').toString().trim().toLowerCase();
+  final f041 = (record['field_041'] ?? '').toString();
+  if (['arabic','ara','ar','العربية','عربي'].contains(lang) || RegExp(r'\bara\b').hasMatch(f041)) return true;
+  if (['english','eng','en','الإنجليزية'].contains(lang) || RegExp(r'\beng\b').hasMatch(f041)) return false;
+  return RegExp(r'[\u0600-\u06ff]').hasMatch((record['field_245'] ?? '').toString());
+}
+String? subjectGroup(String raw) {
+  final value = (RegExp(r'\$a\s*(\d{3})').firstMatch(raw) ?? RegExp(r'^\s*(\d{3})').firstMatch(raw))?.group(1);
+  return subjectLegal.containsKey(value) ? value : null;
+}
+String subjectClean(String value) => value.trim().replaceFirst(RegExp(r'[ .]+$'), '');
+bool subjectValidHeading(String value) => value.isNotEmpty && value.length <= 250 && !value.contains('\n') && !value.contains('\r') && !value.contains(r'$') && RegExp(r'[\u0600-\u06ff]').hasMatch(value);
+
 class MarcCartPage extends StatefulWidget {
   final List<Map<String, dynamic>> records;
   final String backendBaseUrl;
@@ -2619,6 +2646,15 @@ class MarcCartPage extends StatefulWidget {
 
 class _MarcCartPageState extends State<MarcCartPage> {
   bool exporting = false;
+  final Set<String> filterSubjects = {};
+  final Set<String> filterDdc = {};
+  String filterQuery = '';
+  bool matchesSubject(Map<String,dynamic> record) {
+    final headings = [record['main_subject'], record['specialized_subject'], record['additional_subjects'], record['field_650']].join(' ');
+    final group = subjectGroup((record['field_082'] ?? '').toString());
+    return (filterSubjects.isEmpty || filterSubjects.any((x) => headings.contains(x))) &&
+      (filterDdc.isEmpty || filterDdc.contains(group));
+  }
 
   void showMessage(String m) {
     if (!mounted) return;
@@ -2732,17 +2768,31 @@ class _MarcCartPageState extends State<MarcCartPage> {
               )
             : Column(
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ExpansionTile(
+                      title: Text(tr(ar, 'Subject & DDC filters', 'تصفية الموضوعات وتصنيف ديوي')),
+                      children: [
+                        TextField(decoration: InputDecoration(labelText: tr(ar, 'Search subjects', 'البحث عن الموضوعات')), onChanged: (v) => setState(() => filterQuery = v.trim())),
+                        SizedBox(height: 150, child: ListView(children: <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...widget.records.expand((r) => r['additional_subjects'] is List ? (r['additional_subjects'] as List).map((x) => x.toString()) : <String>[])}.where((x) => x.contains(filterQuery)).map((x) => CheckboxListTile(title: Text(x), value: filterSubjects.contains(x), onChanged: exporting ? null : (v) => setState(() { if (v == true) { filterSubjects.add(x); } else { filterSubjects.remove(x); } }))).toList())),
+                        Wrap(spacing: 5, children: subjectLegal.keys.map((x) => FilterChip(label: Text(x), selected: filterDdc.contains(x), onSelected: exporting ? null : (v) => setState(() { if (v) { filterDdc.add(x); } else { filterDdc.remove(x); } }))).toList()),
+                        TextButton(onPressed: exporting ? null : () => setState(() {filterSubjects.clear(); filterDdc.clear();}), child: Text(tr(ar, 'Clear filters', 'مسح التصفية'))),
+                      ],
+                    ),
+                  ),
+                  Text(tr(ar, 'Showing ' + widget.records.where(matchesSubject).length.toString() + ' of ' + widget.records.length.toString(), 'عدد النتائج: ' + widget.records.where(matchesSubject).length.toString())),
                   Expanded(
                     child: ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: widget.records.length,
                       itemBuilder: (_, i) {
                         final record = widget.records[i];
+                        if (!matchesSubject(record)) return const SizedBox.shrink();
                         return Card(
                           child: ListTile(
                             leading: CircleAvatar(child: Text('${i + 1}')),
                             title: Text(widget.recordTitle(record)),
-                            subtitle: Text(widget.recordAuthor(record)),
+                            subtitle: Text([widget.recordAuthor(record), record['main_subject'], record['specialized_subject']].where((x) => x != null && x.toString().isNotEmpty).join(' • ')),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () {
@@ -2813,6 +2863,23 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
   final Map<String, TextEditingController> controllers = {};
   final List<CustomMarcField> customFields = [];
   bool showEmptyFields = false;
+  String mainSubject = '';
+  String specializedSubject = '';
+  String subjectQuery = '';
+  final Set<String> additionalSubjects = {};
+  final subjectInput = TextEditingController();
+  String? get legalGroup => subjectGroup(controllers['field_082']?.text ?? '');
+  bool get arabicSubjectRecord => subjectArabic({...widget.record, 'field_041': controllers['field_041']?.text, 'field_245': controllers['field_245']?.text});
+  bool subjectApproved(bool ar) {
+    if (!arabicSubjectRecord) return true;
+    final group = legalGroup;
+    final valid = subjectMain.contains(mainSubject) && (group == null || (mainSubject == 'القانون' && subjectLegal[group]!.contains(specializedSubject))) && (specializedSubject.isEmpty || subjectValidHeading(specializedSubject)) && additionalSubjects.every(subjectValidHeading);
+    if (!valid) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar, 'Select a valid main and legal specialized subject before approval.', 'اختر الموضوع الرئيسي والموضوع القانوني التخصصي قبل الاعتماد.'))));
+    return valid;
+  }
+
+
+
 
   final fields = [
     'field_020',
@@ -2954,6 +3021,11 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
         text: v is List ? v.join('\n') : (v?.toString() ?? ''),
       );
     }
+    mainSubject = subjectClean((widget.record['main_subject'] ?? '').toString());
+    specializedSubject = subjectClean((widget.record['specialized_subject'] ?? '').toString());
+    final suggested = widget.record['additional_subjects'];
+    if (suggested is List) additionalSubjects.addAll(suggested.map((e) => subjectClean(e.toString())).where(subjectValidHeading));
+    if (arabicSubjectRecord && legalGroup != null) mainSubject = 'القانون';
     final custom = widget.record['custom_fields'];
     if (custom is List) {
       for (final item in custom) {
@@ -2979,6 +3051,22 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                   .where((e) => e.isNotEmpty)
                   .toList())
           : (text.isEmpty ? null : text);
+    }
+    if (arabicSubjectRecord) {
+      updated['main_subject'] = mainSubject.isEmpty ? null : mainSubject;
+      updated['specialized_subject'] = legalGroup == null || specializedSubject.isEmpty ? null : specializedSubject;
+      updated['additional_subjects'] = additionalSubjects.toList();
+      final primary = legalGroup != null ? specializedSubject : mainSubject;
+      final chosen = <String>{primary, mainSubject, if (legalGroup != null) specializedSubject, ...additionalSubjects}.where(subjectValidHeading).toList();
+      final existing = List<String>.from(updated['field_650'] ?? []);
+      String? heading(String line) {
+        final m = RegExp(r'^650\s+..\s+\$a\s*(.*)$').firstMatch(line.trim());
+        return m == null ? null : subjectClean(m.group(1)!);
+      }
+      updated['field_650'] = [
+        for (final x in chosen) '650 ' + (x == primary ? '14' : '#4') + r' $a ' + x,
+        ...existing.where((line) => !chosen.contains(heading(line))),
+      ];
     }
     updated['custom_fields'] =
         customFields.map((e) => e.toJson()).toList();
@@ -3061,7 +3149,56 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
     if (result != null) setState(() => customFields.add(result));
   }
 
+  Widget subjectPanel(bool ar) {
+    final group = legalGroup;
+    final options = subjectLegal[group] ?? const <String>[];
+    final available = <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...additionalSubjects}.where((x) => x.contains(subjectQuery)).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr(ar, 'Subject intelligence', 'التصنيف الموضوعي الذكي'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('main-' + mainSubject),
+              value: subjectMain.contains(mainSubject) ? mainSubject : null,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'الموضوع الرئيسي *', border: OutlineInputBorder()),
+              items: subjectMain.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+              onChanged: group != null ? null : (v) => setState(() => mainSubject = v ?? ''),
+            ),
+            if (group != null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('special-' + group + specializedSubject),
+                value: options.contains(specializedSubject) ? specializedSubject : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: 'الموضوع التخصصي * ($group)', border: const OutlineInputBorder()),
+                items: options.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+                onChanged: (v) => setState(() => specializedSubject = v ?? ''),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(decoration: const InputDecoration(labelText: 'البحث في رؤوس الموضوعات', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()), onChanged: (v) => setState(() => subjectQuery = v.trim())),
+            Wrap(spacing: 6, children: additionalSubjects.map((x) => InputChip(label: Text(x), onDeleted: () => setState(() => additionalSubjects.remove(x)))).toList()),
+            SizedBox(height: 200, child: ListView(children: available.map((x) => CheckboxListTile(title: Text(x), value: additionalSubjects.contains(x), onChanged: (v) => setState(() { if (v == true) { additionalSubjects.add(x); } else { additionalSubjects.remove(x); } }))).toList())),
+            Row(children: [
+              Expanded(child: TextField(controller: subjectInput, decoration: const InputDecoration(labelText: 'إضافة موضوع آخر'))),
+              IconButton(icon: const Icon(Icons.add), onPressed: () {
+                final v = subjectClean(subjectInput.text);
+                if (subjectValidHeading(v)) setState(() { additionalSubjects.add(v); subjectInput.clear(); });
+              }),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
   void saveChanges(bool ar) {
+    if (!subjectApproved(ar)) return;
     final updated = buildRecord();
     widget.record
       ..clear()
@@ -3082,6 +3219,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
 
   @override
   void dispose() {
+    subjectInput.dispose();
     for (final c in controllers.values) {
       c.dispose();
     }
@@ -3171,6 +3309,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  if (arabicSubjectRecord) subjectPanel(ar),
                   for (final f in fields)
                     if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
                       Card(
@@ -3187,6 +3326,16 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                               const SizedBox(height: 8),
                               TextField(
                                 controller: controllers[f],
+                                onChanged: (value) {
+                                  if (f == 'field_082' || f == 'field_041' || f == 'field_245') {
+                                    setState(() {
+                                      if (arabicSubjectRecord && legalGroup != null) {
+                                        mainSubject = 'القانون';
+                                        if (!subjectLegal[legalGroup]!.contains(specializedSubject)) specializedSubject = '';
+                                      }
+                                    });
+                                  }
+                                },
                                 minLines: repeatable.contains(f) ? 2 : 1,
                                 maxLines: null,
                                 decoration: const InputDecoration(
@@ -3241,6 +3390,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () {
+                        if (!subjectApproved(ar)) return;
                         Navigator.pop(
                           context,
                           ReviewResult(
