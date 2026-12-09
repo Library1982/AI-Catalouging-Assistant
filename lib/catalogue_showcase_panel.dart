@@ -267,7 +267,7 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
   String _tr(String en, String ar) => widget.arabic ? ar : en;
   bool get _hasUpload => widget.uploadedNames.isNotEmpty;
 
-  Widget _chip(String text, {Color background = const Color(0xFFEFF2FC),
+  Widget _chip(String text, {Color background = const Color(0xFFEAF4F0),
       Color foreground = const Color(0xFF334155), IconData? icon}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -290,10 +290,10 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
     return Container(
       padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: const Color(0xFFE0E7FF),
+        color: const Color(0xFFD9F0E8),
         borderRadius: BorderRadius.circular(17),
         boxShadow: const [
-          BoxShadow(color: Color(0x241E1B4B),
+          BoxShadow(color: Color(0x24123A3C),
               blurRadius: 22, offset: Offset(0, 8)),
         ],
       ),
@@ -303,14 +303,14 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
           width: width, height: height,
           child: widget.previewImage == null
               ? Container(
-                  color: const Color(0xFFCBD5FF),
+                  color: const Color(0xFFBDEBD9),
                   child: const Icon(Icons.auto_stories_rounded,
-                      color: Color(0xFF3730A3), size: 76),
+                      color: Color(0xFF087F79), size: 76),
                 )
               : Image.memory(widget.previewImage!, fit: BoxFit.cover,
                   gaplessPlayback: true,
                   errorBuilder: (_, __, ___) => Container(
-                    color: const Color(0xFFCBD5FF),
+                    color: const Color(0xFFBDEBD9),
                     child: const Icon(Icons.menu_book_outlined, size: 64),
                   )),
         ),
@@ -325,9 +325,9 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       constraints: const BoxConstraints(maxWidth: 610),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F0FF),
+        color: const Color(0xFFF1F8F5),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: const Color(0xFFDDD6FE)),
+        border: Border.all(color: const Color(0xFFD5E5DF)),
       ),
       child: Column(children: [
         const SizedBox(height: 28, width: 28,
@@ -337,14 +337,14 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
                     'الذكاء الاصطناعي يقرأ كتابك ويفهرسه'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.w800,
-                color: Color(0xFF4C1D95), fontSize: 16)),
+                color: Color(0xFF123A3C), fontSize: 16)),
         const SizedBox(height: 14),
         const LinearProgressIndicator(minHeight: 6),
         const SizedBox(height: 9),
         Text(_tr('Preparing book details. This animation does not represent a percentage.',
             'جارٍ تجهيز بيانات الكتاب. مؤشر التحميل لا يمثل نسبة مئوية.'),
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF6D28D9), fontSize: 12)),
+            style: const TextStyle(color: Color(0xFF087F79), fontSize: 12)),
       ]),
     );
   }
@@ -369,7 +369,7 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       padding: const EdgeInsets.fromLTRB(20, 30, 20, 29),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFF3F6FF), Color(0xFFFFFFFF)],
+          colors: [Color(0xFFF0F8F5), Color(0xFFFFFFFF)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -377,17 +377,17 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       child: Column(children: [
         _chip(_tr('BOOK TITLE PAGE', 'صفحة عنوان الكتاب'),
             icon: Icons.auto_stories_rounded,
-            background: const Color(0xFFE0E7FF),
-            foreground: const Color(0xFF312E81)),
+            background: const Color(0xFFD9F0E8),
+            foreground: const Color(0xFF123A3C)),
         const SizedBox(height: 23),
-        Center(child: _cover()),
+        Center(child: _cover(width: 210, height: 280)),
         const SizedBox(height: 24),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800),
           child: SelectableText(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 32, height: 1.28,
-                  fontWeight: FontWeight.w900, color: Color(0xFF172554))),
+              style: const TextStyle(fontSize: 26, height: 1.28,
+                  fontWeight: FontWeight.w900, color: Color(0xFF123A3C))),
         ),
         if (book != null && book.subtitle.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -409,9 +409,9 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
               icon: widget.isAnalyzing ? Icons.hourglass_top_rounded :
                   book != null ? Icons.check_circle_outline : Icons.cloud_upload_outlined,
               background: widget.isApproved
-                  ? const Color(0xFFDCFCE7) : const Color(0xFFEDE9FE),
+                  ? const Color(0xFFDCFCE7) : const Color(0xFFE1F3EF),
               foreground: widget.isApproved
-                  ? const Color(0xFF166534) : const Color(0xFF5B21B6)),
+                  ? const Color(0xFF166534) : const Color(0xFF08736C)),
           if (_hasUpload) _chip(_tr(
             widget.uploadedNames.length.toString() + ' source file(s)',
             'عدد الملفات: ' + widget.uploadedNames.length.toString())),
@@ -458,7 +458,7 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFD5E5DF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -476,7 +476,7 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
                   fontWeight: FontWeight.w600,
                 )),
             if (i < row.values.length - 1)
-              const Divider(color: Color(0xFFE2E8F0), height: 13),
+              const Divider(color: Color(0xFFD5E5DF), height: 13),
           ],
         ],
       ),
@@ -490,21 +490,21 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFD5E5DF)),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: const Color(0xFFE0E7FF),
+            decoration: BoxDecoration(color: const Color(0xFFD9F0E8),
                 borderRadius: BorderRadius.circular(10)),
-            child: Icon(section.icon, color: const Color(0xFF3730A3), size: 21),
+            child: Icon(section.icon, color: const Color(0xFF087F79), size: 21),
           ),
           const SizedBox(width: 11),
           Expanded(child: Text(_tr(section.en, section.ar),
               style: const TextStyle(
-                  color: Color(0xFF172554), fontSize: 19,
+                  color: Color(0xFF123A3C), fontSize: 19,
                   fontWeight: FontWeight.w900))),
         ]),
         const SizedBox(height: 15),
@@ -550,21 +550,21 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
         ? null : BookDisplayData.fromRecord(widget.currentRecord!);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _hero(book),
-      if (book != null && book.sections.isNotEmpty) ...[
+      if (expanded && book != null && book.sections.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_tr('EXPLORE BOOK DETAILS', 'استعراض بيانات الكتاب'),
                 style: const TextStyle(fontSize: 12,
                     letterSpacing: 1.4,
-                    color: Color(0xFF4338CA),
+                    color: Color(0xFF087F79),
                     fontWeight: FontWeight.w900)),
             const SizedBox(height: 14),
             for (final section in book.sections) _section(section),
           ]),
         ),
       ],
-      Padding(
+      if (expanded) Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
         child: _completedList(),
       ),
@@ -583,7 +583,7 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               child: Row(children: [
                 const Icon(Icons.auto_stories_rounded,
-                    color: Color(0xFF3730A3)),
+                    color: Color(0xFF087F79)),
                 const SizedBox(width: 10),
                 Expanded(child: Text(_tr('Book Details Showcase', 'عرض بيانات الكتاب'),
                     style: const TextStyle(fontWeight: FontWeight.w800,
@@ -609,9 +609,9 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFD5E5DF)),
         boxShadow: const [
-          BoxShadow(color: Color(0x121E1B4B),
+          BoxShadow(color: Color(0x12123A3C),
               blurRadius: 25, offset: Offset(0, 7)),
         ],
       ),
@@ -621,25 +621,25 @@ class _CatalogueShowcasePanelState extends State<CatalogueShowcasePanel> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 17),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-                colors: [Color(0xFF172554), Color(0xFF4338CA)]),
+                colors: [Color(0xFF123A3C), Color(0xFF087F79)]),
           ),
           child: Wrap(alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12, runSpacing: 12, children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_tr('THE BOOK SHOWCASE', 'معرض الكتاب'),
+              Text(_tr('BOOK PREVIEW', 'معرض الكتاب'),
                   style: const TextStyle(color: Colors.white,
                       fontWeight: FontWeight.w900, fontSize: 19)),
               const SizedBox(height: 4),
-              Text(_tr('A beautiful, readable catalogue experience',
+              Text(_tr('Cover and bibliographic identity',
                       'عرض شامل وسهل القراءة لبيانات الكتب'),
-                  style: const TextStyle(color: Color(0xFFE0E7FF),
+                  style: const TextStyle(color: Color(0xFFD9F0E8),
                       fontSize: 13)),
             ]),
             OutlinedButton.icon(
               onPressed: _showPresentation,
               icon: const Icon(Icons.open_in_full, size: 17),
-              label: Text(_tr('Full showcase', 'العرض الكامل')),
+              label: Text(_tr('View details', 'العرض الكامل')),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
                 side: const BorderSide(color: Color(0xFFCBD5E1)),
