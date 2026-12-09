@@ -42,11 +42,15 @@ class DpaMarcApp extends StatelessWidget {
       valueListenable: appArabic,
       builder: (context, isArabic, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'MARC AI Assistant',
+        title: 'CataLib AI',
         theme: ThemeData(
           useMaterial3: true,
-          colorSchemeSeed: Colors.indigo,
-          scaffoldBackgroundColor: const Color(0xfff7f7fb),
+          colorSchemeSeed: const Color(0xFF087F79),
+          scaffoldBackgroundColor: const Color(0xFFF4F7F6),
+          appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF4F7F6), foregroundColor: Color(0xFF153D40), elevation: 0),
+          inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(0,48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
+          outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(0,48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
         ),
         builder: (context, child) => Directionality(
           textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -158,8 +162,8 @@ class _LandingPageState extends State<LandingPage> {
   }
 }
 
-  static const navy = Color(0xFF071A33);
-  static const accent = Color(0xFFF4F7CFF);
+  static const navy = Color(0xFF123A3C);
+  static const accent = Color(0xFF087F79);
 
   final homeKey = GlobalKey();
   final aboutKey = GlobalKey();
@@ -336,7 +340,7 @@ class _LandingPageState extends State<LandingPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE5EAF2)),
+        border: Border.all(color: const Color(0xFFDCE8E4)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(.04),
@@ -352,7 +356,7 @@ class _LandingPageState extends State<LandingPage> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: const Color(0xFFEAF0FF),
+              color: const Color(0xFFE1F3EF),
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(icon, color: accent),
@@ -389,7 +393,7 @@ class _LandingPageState extends State<LandingPage> {
         color: featured ? navy : Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: featured ? navy : const Color(0xFFE5EAF2),
+          color: featured ? navy : const Color(0xFFDCE8E4),
         ),
       ),
       child: Column(
@@ -462,7 +466,7 @@ class _LandingPageState extends State<LandingPage> {
       valueListenable: appArabic,
       builder: (context, ar, _) {
         final width = MediaQuery.sizeOf(context).width;
-        final desktop = width > 1000;
+        final desktop = width > 1180;
 
         return Scaffold(
           drawer: desktop
@@ -475,7 +479,7 @@ class _LandingPageState extends State<LandingPage> {
                         const ListTile(
                           leading: Icon(Icons.local_library_outlined),
                           title: Text(
-                            'MARC AI',
+                            'CataLib AI',
                             style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
@@ -538,7 +542,7 @@ class _LandingPageState extends State<LandingPage> {
                         ),
                         ListTile(
                           leading: const Icon(Icons.rocket_launch_outlined),
-                          title: Text(tr(ar, 'Launch App', 'تشغيل التطبيق')),
+                          title: Text(tr(ar, 'Open workspace', 'فتح مساحة العمل')),
                           onTap: () {
                             Navigator.pop(context);
                             launchApp();
@@ -561,9 +565,9 @@ class _LandingPageState extends State<LandingPage> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          Color(0xFF06172E),
-                          Color(0xFF102A4C),
-                          Color(0xFF173E68),
+                          Color(0xFF0B292E),
+                          Color(0xFF12464A),
+                          Color(0xFF17635E),
                         ],
                       ),
                     ),
@@ -609,7 +613,7 @@ class _LandingPageState extends State<LandingPage> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Text(
-                                          'MARC AI',
+                                          'CataLib AI',
                                           style: TextStyle(
                                             color: Colors.white,
                                             fontSize: 18,
@@ -736,7 +740,7 @@ child: Text(
                             ),
                             Padding(
                               padding: EdgeInsets.symmetric(
-                                vertical: desktop ? 90 : 55,
+                                vertical: desktop ? 68 : 38,
                               ),
                               child: ConstrainedBox(
                                 constraints:
@@ -781,7 +785,7 @@ child: Text(
                   // TRUST
                   Container(
                     width: double.infinity,
-                    color: const Color(0xFFF7F9FC),
+                    color: const Color(0xFFF2F7F5),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 28,
@@ -885,7 +889,7 @@ child: Text(
                   Container(
                     key: featuresKey,
                     width: double.infinity,
-                    color: const Color(0xFFF6F8FC),
+                    color: const Color(0xFFF2F7F5),
                     padding: EdgeInsets.symmetric(
                       horizontal: desktop ? 60 : 20,
                       vertical: 95,
@@ -990,8 +994,8 @@ child: Text(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          Color(0xFFEAF0FF),
-                          Color(0xFFF8FAFF),
+                          Color(0xFFE1F3EF),
+                          Color(0xFFF4FAF8),
                         ],
                       ),
                     ),
@@ -1198,7 +1202,7 @@ child: Text(
                   Container(
                     key: faqKey,
                     width: double.infinity,
-                    color: const Color(0xFFF6F8FC),
+                    color: const Color(0xFFF2F7F5),
                     padding: EdgeInsets.symmetric(
                       horizontal: desktop ? 60 : 20,
                       vertical: 95,
@@ -1282,8 +1286,8 @@ child: Text(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          Color(0xFF071A33),
-                          Color(0xFF173E68),
+                          Color(0xFF123A3C),
+                          Color(0xFF17635E),
                         ],
                       ),
                     ),
@@ -1338,7 +1342,7 @@ child: Text(
                   // FOOTER
                   Container(
                     width: double.infinity,
-                    color: const Color(0xFF041122),
+                    color: const Color(0xFF09282C),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 32,
@@ -1346,7 +1350,7 @@ child: Text(
                     child: Column(
                       children: [
                         const Text(
-                          'MARC AI Assistant',
+                          'CataLib AI',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -1417,7 +1421,7 @@ class _HeroText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width > 1000;
+    final desktop = MediaQuery.sizeOf(context).width > 1180;
     return Column(
       crossAxisAlignment:
           desktop ? CrossAxisAlignment.start : CrossAxisAlignment.center,
@@ -1432,8 +1436,8 @@ class _HeroText extends StatelessWidget {
           child: Text(
             tr(
               ar,
-              'VERSION 1.0 • AI FOR LIBRARIES',
-              'الإصدار 1.0 • الذكاء الاصطناعي للمكتبات',
+              'BILINGUAL CATALOGUING • MARC 21',
+              'فهرسة ثنائية اللغة • MARC 21',
             ),
             style: const TextStyle(
               color: Colors.white,
@@ -1446,13 +1450,13 @@ class _HeroText extends StatelessWidget {
         Text(
           tr(
             ar,
-            'AI-Powered MARC 21 Cataloguing for Modern Libraries',
-            'فهرسة MARC 21 بالذكاء الاصطناعي للمكتبات الحديثة',
+            'From book pages to intelligent knowledge.',
+            'من صفحات الكتب إلى المعرفة الذكية.',
           ),
           textAlign: desktop ? TextAlign.start : TextAlign.center,
           style: TextStyle(
             color: Colors.white,
-            fontSize: desktop ? 58 : 38,
+            fontSize: desktop ? 56 : 34,
             height: 1.08,
             fontWeight: FontWeight.w900,
           ),
@@ -1483,13 +1487,13 @@ class _HeroText extends StatelessWidget {
             FilledButton.icon(
               onPressed: launchApp,
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: const Color(0xFFBDEBD9),
                 foregroundColor: _LandingPageState.navy,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
               ),
               icon: const Icon(Icons.rocket_launch_outlined),
-              label: Text(tr(ar, 'Try MARC Assistant', 'جرّب مساعد MARC')),
+              label: Text(tr(ar, 'Start cataloguing', 'ابدأ الفهرسة')),
             ),
             OutlinedButton.icon(
               onPressed: how,
@@ -1500,7 +1504,7 @@ class _HeroText extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
               ),
               icon: const Icon(Icons.play_circle_outline),
-              label: Text(tr(ar, 'See How It Works', 'شاهد كيف يعمل')),
+              label: Text(tr(ar, 'Explore workflow', 'شاهد كيف يعمل')),
             ),
           ],
         ),
@@ -1532,15 +1536,17 @@ class _HeroDemo extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _DemoHeader(),
-            SizedBox(height: 22),
-            _MarcLine('100', r'1# $a Abdullah, Yameen.'),
+            SizedBox(height: 16),
+            Text('ILLUSTRATIVE RECORD • MARC 21', style: TextStyle(fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w700, color: Color(0xFF08736C))),
+            SizedBox(height: 12),
+            _MarcLine('100', r'1# $a Example author.'),
             _MarcLine(
               '245',
-              r'10 $a Artificial intelligence in libraries / $c Yameen Abdullah.',
+              r'10 $a Artificial intelligence in libraries.',
             ),
             _MarcLine(
               '264',
-              r'#1 $a Dubai : $b Library AI Press, $c 2026.',
+              r'#1 $a Example publication details.',
             ),
             _MarcLine(
               '300',
@@ -1572,7 +1578,7 @@ class _DemoHeader extends StatelessWidget {
         const _Dot(Color(0xFF45D483)),
         const Spacer(),
         Text(
-          'MARC AI',
+          'CataLib AI',
           style: TextStyle(
             color: _LandingPageState.navy,
             fontWeight: FontWeight.w800,
@@ -1605,7 +1611,7 @@ class _MarcLine extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F7FB),
+        color: const Color(0xFFF1F6F4),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -1614,14 +1620,14 @@ class _MarcLine extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFFE4EBFF),
+              color: const Color(0xFFD9EFE9),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
               tag,
               style: const TextStyle(
                 fontWeight: FontWeight.w900,
-                color: Color(0xFF345EDB),
+                color: Color(0xFF08736C),
               ),
             ),
           ),
@@ -1632,7 +1638,7 @@ class _MarcLine extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 12,
                 height: 1.45,
-                color: Color(0xFF26384E),
+                color: Color(0xFF284B4D),
               ),
             ),
           ),
@@ -1661,8 +1667,8 @@ class _Approved extends StatelessWidget {
             child: Text(
               tr(
                 ar,
-                'Librarian reviewed & approved',
-                'تمت المراجعة والاعتماد بواسطة أمين المكتبة',
+                'Illustrative librarian approval',
+                'مثال توضيحي لاعتماد أمين المكتبة',
               ),
               style: const TextStyle(
                 color: Color(0xFF14804A),
@@ -1690,7 +1696,7 @@ class _Trust extends StatelessWidget {
           Text(
             text,
             style: const TextStyle(
-              color: Color(0xFF26384E),
+              color: Color(0xFF284B4D),
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1745,7 +1751,7 @@ class _StepCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE4E9F1)),
+        border: Border.all(color: const Color(0xFFDCE8E4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1756,7 +1762,7 @@ class _StepCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF0FF),
+                  color: const Color(0xFFE1F3EF),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: _LandingPageState.accent),
@@ -1803,13 +1809,13 @@ class _Faq extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE4E9F1)),
+          side: const BorderSide(color: Color(0xFFDCE8E4)),
         ),
         child: ExpansionTile(
           title: Text(
             title,
             style: const TextStyle(
-              color: Color(0xFF071A33),
+              color: Color(0xFF123A3C),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -2517,7 +2523,7 @@ Future<void> generateAiSummary(bool ar) async {
       builder: (context, ar, _) => Scaffold(
         appBar: AppBar(
           title: Text(
-  tr(ar, 'MARC AI Assistant', 'مساعد MARC الذكي للمكتبة'),
+  tr(ar, 'CataLib AI — Cataloguing workspace', 'CataLib AI — مساحة الفهرسة'),
 ),
           centerTitle: true,
           actions: [
