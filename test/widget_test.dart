@@ -82,9 +82,12 @@ void main() {
     ));
     expect(find.text('The Book of Knowledge'), findsWidgets);
     expect(find.text('Yasar Jarrar'), findsWidgets);
+    expect(find.text('Publication details'), findsNothing);
+    expect(find.text('Book details ready'), findsOneWidget);
+    await tester.tap(find.text('View details'));
+    await tester.pumpAndSettle();
     expect(find.text('Publication details'), findsOneWidget);
     expect(find.text('Example Press'), findsOneWidget);
-    expect(find.text('Book details ready'), findsOneWidget);
   });
 
   testWidgets('keeps catalogued books visible in session', (tester) async {
@@ -94,6 +97,9 @@ void main() {
         'field_100': r'100 1# $a Scholar.',
       }],
     ));
+    expect(find.text('Completed Book'), findsNothing);
+    await tester.tap(find.text('View details'));
+    await tester.pumpAndSettle();
     expect(find.text('Completed Book'), findsOneWidget);
   });
 
@@ -118,6 +124,9 @@ void main() {
     ));
     expect(find.text('كتاب القيادة'), findsWidgets);
     expect(find.text('أحمد عبد الزهرة محمد العبادي'), findsWidgets);
+    expect(find.text('استعراض بيانات الكتاب'), findsNothing);
+    await tester.tap(find.text('العرض الكامل'));
+    await tester.pumpAndSettle();
     expect(find.text('استعراض بيانات الكتاب'), findsOneWidget);
   });
 }
