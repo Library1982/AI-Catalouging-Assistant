@@ -100,7 +100,7 @@ class CataloguingWizardPanel extends StatelessWidget {
           Text(_tr('AI analyses all uploaded pages as one book. You approve the result later.',
               'يحلل الذكاء الاصطناعي جميع الصفحات ككتاب واحد، ثم تراجع النتيجة لاحقاً.')),
           const SizedBox(height: 10),
-          _files(),
+          Text(_tr('Source files: ', 'الملفات: ') + filenames.length.toString()),
           if (busy) const LinearProgressIndicator(),
           const SizedBox(height: 12),
           _action(hasMarcRecord ? 'Regenerate record' : 'Generate record',
@@ -161,36 +161,43 @@ class CataloguingWizardPanel extends StatelessWidget {
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: Colors.white, borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFD5E5DF)),
+        boxShadow: const [BoxShadow(color: Color(0x10123A3C), blurRadius: 20, offset: Offset(0,6))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_tr('ONE-STEP CATALOGUING', 'الفهرسة خطوة بخطوة'),
-            style: const TextStyle(
-                color: Color(0xFF4338CA), fontWeight: FontWeight.w900)),
+        Text(_tr('CATALOGUING WORKFLOW', 'مسار الفهرسة'),
+            style: const TextStyle(color: Color(0xFF087F79), fontWeight: FontWeight.w800, letterSpacing: 1)),
+        const SizedBox(height: 12),
+        Text(_tr('Step ', 'الخطوة ') + (step + 1).toString() + _tr(' of 5', ' من ٥'),
+            style: const TextStyle(color: Color(0xFF526B65))),
         const SizedBox(height: 8),
-        Text(_tr('Step ', 'الخطوة ') + (step + 1).toString()
-            + _tr(' of 5 — ', ' من ٥ — ')
-            + (arabic ? _ar[step] : _en[step]),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900,
-                color: Color(0xFF172554))),
+        ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
+          value: maxAvailableStep / 5, minHeight: 7,
+          color: const Color(0xFF087F79), backgroundColor: const Color(0xFFE1F0EA))),
         const SizedBox(height: 16),
-        Wrap(spacing: 7, runSpacing: 7, children: [
-          for (var i = 0; i < 5; i++)
-            OutlinedButton.icon(
-              onPressed: !busy && i <= maxAvailableStep
-                  ? () => goToStep(i) : null,
-              icon: Icon(i < step ? Icons.check_circle
-                  : Icons.circle_outlined, size: 16),
-              label: Text((i + 1).toString() + '. '
-                  + (arabic ? _ar[i] : _en[i])),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: i == step ? const Color(0xFFE0E7FF) : null,
-                foregroundColor: i == step
-                    ? const Color(0xFF4338CA) : const Color(0xFF475569),
-              ),
+        Text(_tr('Progress · optional summary may be skipped', 'التقدم · يمكن تخطي الملخص الاختياري'),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF526B65))),
+        const SizedBox(height: 8),
+        for (var i = 0; i < 5; i++)
+          Padding(padding: const EdgeInsets.only(bottom: 5), child: Material(
+            color: i == step ? const Color(0xFFE1F3EF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: ListTile(
+              dense: true,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              onTap: !busy && i <= maxAvailableStep ? () => goToStep(i) : null,
+              leading: Icon(i < maxAvailableStep && i != 2 ? Icons.check_circle : i == step ? Icons.radio_button_checked : Icons.circle_outlined,
+                color: i < maxAvailableStep && i != 2 ? const Color(0xFF16834A) : i == step ? const Color(0xFF087F79) : const Color(0xFF82948E)),
+              title: Text((i+1).toString() + '. ' + (arabic ? _ar[i] : _en[i]),
+                style: TextStyle(fontWeight: i == step ? FontWeight.w800 : FontWeight.w500)),
+              trailing: Text(i == step ? _tr('Current','الحالية') : i < maxAvailableStep ? (i == 2 ? _tr('Optional','اختياري') : _tr('Completed','مكتملة')) : _tr('Pending','قيد الانتظار'),
+                style: const TextStyle(fontSize: 11)),
             ),
-        ]),
+          )),
         const Divider(height: 30),
+        Text(arabic ? _ar[step] : _en[step],
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Color(0xFF123A3C))),
+        const SizedBox(height: 12),
         _stage(),
         if (step > 0) ...[
           const SizedBox(height: 14),
