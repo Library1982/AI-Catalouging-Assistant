@@ -2542,10 +2542,11 @@ Future<void> generateAiSummary(bool ar) async {
           padding: const EdgeInsets.all(20),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
+              constraints: const BoxConstraints(maxWidth: 1500),
               child: Column(
                 children: [
-                  CatalogueShowcasePanel(
+                  LayoutBuilder(builder: (context, constraints) {
+                    final preview = CatalogueShowcasePanel(
                     arabic: ar,
                     uploadedNames: selectedFiles.map((file) => file.name).toList(),
                     previewImage: showcaseCover,
@@ -2559,8 +2560,8 @@ Future<void> generateAiSummary(bool ar) async {
                     completedRecords: marcCart,
                     recordTitle: recordTitle,
                     recordAuthor: recordAuthor,
-                  ),
-                  CataloguingWizardPanel(
+                  );
+                    final wizard = CataloguingWizardPanel(
                     arabic: ar,
                     step: wizardStep,
                     maxAvailableStep: wizardMaxStep,
@@ -2579,7 +2580,15 @@ Future<void> generateAiSummary(bool ar) async {
                     addToCart: () => addApprovedRecordToCart(ar),
                     openCart: () => openCart(),
                     goToStep: goToWizardStep,
-                  ),
+                  );
+                    return constraints.maxWidth >= 960
+                        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(flex: 5, child: preview),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 6, child: wizard),
+                          ])
+                        : Column(children: [wizard, const SizedBox(height: 16), preview]);
+                  }),
                   const SizedBox(height: 18),
                   Container(
                     width: double.infinity,
