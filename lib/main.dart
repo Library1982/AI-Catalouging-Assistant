@@ -2842,6 +2842,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
       tr(ar,'Material','النوع'): material(r),
       'DDC': ddc(r),
       tr(ar,'Call number','رقم الاستدعاء'): value(r,'field_949'),
+      if (subjectArabic(r)) tr(ar,'DDC reference','مرجع التصنيف'): r['ddc_librarian_confirmed'] == true ? 'موسوعة التصنيف العشري — ' + tr(ar,'Volume ','المجلد ') + value(r,'ddc_reference_volume') + ' / ' + tr(ar,'Page ','صفحة ') + value(r,'ddc_reference_page') : tr(ar,'Unverified','غير معتمد'),
       tr(ar,'Publication','النشر'): value(r,'field_264'),
       tr(ar,'Physical description','الوصف المادي'): value(r,'field_300'),
       tr(ar,'Main subject','الموضوع الرئيسي'): value(r,'main_subject'),
@@ -2953,10 +2954,61 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
   String subjectQuery = '';
   final Set<String> additionalSubjects = {};
   final subjectInput = TextEditingController();
+  final ddcPage = TextEditingController();
+  String? verifiedDdc;
+  int? referenceVolume;
+  bool ddcConfirmed = false;
+  String? get currentDdc {
+    final raw = controllers['field_082']?.text ?? '';
+    return (RegExp(r'\$a\s*(\d{3}(?:\.\d+)?)(?![\d.])').firstMatch(raw) ?? RegExp(r'^\s*(\d{3}(?:\.\d+)?)\s*$').firstMatch(raw))?.group(1);
+  }
+  int? get expectedVolume => currentDdc == null ? null : (int.parse(currentDdc!.substring(0,3)) < 600 ? 2 : 3);
+  bool get validDdcPage {
+    final page = ddcPage.text.trim();
+    return RegExp(r'^[0-9]{1,5}$').hasMatch(page) && (int.tryParse(page) ?? 0) > 0;
+  }
+  bool get validDdcEvidence => currentDdc != null && verifiedDdc == currentDdc && referenceVolume == expectedVolume && validDdcPage && ddcConfirmed;
+  bool checkDdc(bool ar) {
+    if (!arabicSubjectRecord) return true;
+    if (!validDdcEvidence) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar,'Verify the current 082 against the Arabic reference first.','تحقق من رقم التصنيف الحالي في المرجع العربي أولاً.'))));
+      return false;
+    }
+    final call = controllers['field_949']!.text.trim().replaceFirst(RegExp(r'^949\s+..\s+\$a\s*'), '');
+    if (call.isNotEmpty && !RegExp('^' + RegExp.escape(currentDdc!) + r'(?:\s|$)').hasMatch(call)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar,'Update the 949 call number to match the approved DDC.','حدّث رقم الاستدعاء 949 ليتوافق مع التصنيف المعتمد.'))));
+      return false;
+    }
+    return true;
+  }
+  Widget ddcPanel(bool ar) {
+    return Card(child: Padding(padding: const EdgeInsets.all(16),child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+      Text(tr(ar,'082 — Arabic DDC verification *','082 — التحقق من التصنيف العشري العربي *'),style: const TextStyle(fontSize: 18,fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      const Text('موسوعة التصنيف العشري — محمد عوض العايدي، 2000'),
+      Text(tr(ar,'Proposed DDC: ','رقم التصنيف المقترح: ') + (currentDdc ?? '—')),
+      OutlinedButton.icon(onPressed: () { web.window.open('https://turath.io/book/1011477','_blank','noopener,noreferrer'); },icon: const Icon(Icons.open_in_new),label: Text(tr(ar,'Open approved reference / search index','فتح المرجع المعتمد والكشاف النسبي'))),
+      const SizedBox(height: 8),
+      Text(tr(ar,'Check the original schedule page before confirming. The AI suggestion is not verified automatically.','راجع صفحة الجدول الأصلية قبل التأكيد. اقتراح الذكاء الاصطناعي غير معتمد تلقائياً.')),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<int>(
+        key: ValueKey('ddc-volume-' + (referenceVolume?.toString() ?? '')),
+        initialValue: referenceVolume,
+        decoration: InputDecoration(labelText: tr(ar,'Main schedule volume *','مجلد الجداول الرئيسية *'),border: const OutlineInputBorder()),
+        items: const [DropdownMenuItem(value: 2,child: Text('2 — 000–599')),DropdownMenuItem(value: 3,child: Text('3 — 600–999'))],
+        onChanged: (v) => setState(() {referenceVolume = v; ddcConfirmed = false; verifiedDdc = null;}),
+      ),
+      const SizedBox(height: 8),
+      TextField(controller: ddcPage,keyboardType: TextInputType.number,decoration: InputDecoration(labelText: tr(ar,'Original reference page *','رقم صفحة المرجع الأصلية *'),border: const OutlineInputBorder()),onChanged: (_) => setState(() {ddcConfirmed = false; verifiedDdc = null;})),
+      CheckboxListTile(contentPadding: EdgeInsets.zero,title: Text(tr(ar,'I checked the current number against the original schedule and confirmed that it fits this item.','راجعت الرقم الحالي في الجدول الأصلي وتأكدت من ملاءمته للمادة.')),value: validDdcEvidence,onChanged: currentDdc == null || !validDdcPage || referenceVolume != expectedVolume ? null : (v) => setState(() {ddcConfirmed = v == true; verifiedDdc = ddcConfirmed ? currentDdc : null;})),
+      Text(validDdcEvidence ? tr(ar,'Librarian confirmed','تم التحقق بواسطة أمين المكتبة') : tr(ar,'Unverified — approval blocked','غير معتمد — الاعتماد متوقف')),
+    ])));
+  }
   String? get legalGroup => subjectGroup(controllers['field_082']?.text ?? '');
   bool get arabicSubjectRecord => subjectArabic({...widget.record, 'field_041': controllers['field_041']?.text, 'field_245': controllers['field_245']?.text});
   bool subjectApproved(bool ar) {
     if (!arabicSubjectRecord) return true;
+    if (!checkDdc(ar)) return false;
     final group = legalGroup;
     final valid = subjectMain.contains(mainSubject) && (group == null || (mainSubject == 'القانون' && subjectLegal[group]!.contains(specializedSubject))) && (specializedSubject.isEmpty || subjectValidHeading(specializedSubject)) && additionalSubjects.every(subjectValidHeading);
     if (!valid) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar, 'Select a valid main and legal specialized subject before approval.', 'اختر الموضوع الرئيسي والموضوع القانوني التخصصي قبل الاعتماد.'))));
@@ -3106,6 +3158,11 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
         text: v is List ? v.join('\n') : (v?.toString() ?? ''),
       );
     }
+    verifiedDdc = widget.record['ddc_verified_number']?.toString();
+    final vol = widget.record['ddc_reference_volume'];
+    referenceVolume = vol == 2 || vol == 3 ? vol as int : expectedVolume;
+    ddcPage.text = (widget.record['ddc_reference_page'] ?? '').toString();
+    ddcConfirmed = widget.record['ddc_librarian_confirmed'] == true;
     mainSubject = subjectClean((widget.record['main_subject'] ?? '').toString());
     specializedSubject = subjectClean((widget.record['specialized_subject'] ?? '').toString());
     final suggested = widget.record['additional_subjects'];
@@ -3138,6 +3195,10 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
           : (text.isEmpty ? null : text);
     }
     if (arabicSubjectRecord) {
+      updated['ddc_verified_number'] = validDdcEvidence ? verifiedDdc : null;
+      updated['ddc_reference_volume'] = referenceVolume;
+      updated['ddc_reference_page'] = ddcPage.text.trim();
+      updated['ddc_librarian_confirmed'] = validDdcEvidence;
       updated['main_subject'] = mainSubject.isEmpty ? null : mainSubject;
       updated['specialized_subject'] = legalGroup == null || specializedSubject.isEmpty ? null : specializedSubject;
       updated['additional_subjects'] = additionalSubjects.toList();
@@ -3305,6 +3366,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
   @override
   void dispose() {
     subjectInput.dispose();
+    ddcPage.dispose();
     for (final c in controllers.values) {
       c.dispose();
     }
@@ -3394,9 +3456,9 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  if (arabicSubjectRecord) subjectPanel(ar),
+                  if (arabicSubjectRecord) ...[ddcPanel(ar),subjectPanel(ar)],
                   for (final f in fields)
-                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty)
+                    if (showEmptyFields || controllers[f]!.text.trim().isNotEmpty || (arabicSubjectRecord && f == 'field_082'))
                       Card(
                         margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
@@ -3414,6 +3476,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                                 onChanged: (value) {
                                   if (f == 'field_082' || f == 'field_041' || f == 'field_245') {
                                     setState(() {
+                                      if (f == 'field_082') {ddcConfirmed = false; verifiedDdc = null; referenceVolume = expectedVolume; ddcPage.clear();}
                                       if (arabicSubjectRecord && legalGroup != null) {
                                         mainSubject = 'القانون';
                                         if (!subjectLegal[legalGroup]!.contains(specializedSubject)) specializedSubject = '';
