@@ -2987,6 +2987,33 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
       const SizedBox(height: 8),
       const Text('موسوعة التصنيف العشري — محمد عوض العايدي، 2000'),
       Text(tr(ar,'Proposed DDC: ','رقم التصنيف المقترح: ') + (currentDdc ?? '—')),
+      const SizedBox(height: 8),
+      Text(tr(ar,'Reference lookup status','حالة البحث في المرجع') + ': ' + ({
+        'local_candidates': tr(ar,'Local reference candidates found','تم العثور على نتائج محلية'),
+        'online_candidates': tr(ar,'Online OCR candidates — not verified','نتائج نصية من الإنترنت — غير معتمدة'),
+        'online_disabled': tr(ar,'Online lookup not enabled; no local match','البحث الإلكتروني غير مفعل ولا توجد نتيجة محلية'),
+        'online_unavailable': tr(ar,'Online reference unavailable','المرجع الإلكتروني غير متاح'),
+        'no_match': tr(ar,'No matching reference entry','لا توجد نتيجة مطابقة'),
+        'no_query': tr(ar,'No search terms','لا توجد كلمات بحث'),
+      }[widget.record['ddc_lookup_status']] ?? tr(ar,'No lookup evidence','لا يوجد دليل بحث'))),
+      if (widget.record['ddc_reference_candidates'] is List)
+        for (final item in widget.record['ddc_reference_candidates'] as List)
+          if (item is Map)
+            ListTile(
+              title: Text([item['number'], item['heading']].where((v) => v != null).join(' — ')),
+              subtitle: Text(item['kind'] == 'local_approved_entry' ? 'Volume: ' + item['volume'].toString() + ' / Page: ' + item['page'].toString() : tr(ar,'OCR candidate; consult original page','نتيجة نصية؛ راجع الصفحة الأصلية')),
+              trailing: item['kind'] == 'local_approved_entry' ? TextButton(onPressed: () {
+                final n = item['number'].toString();
+                if (!RegExp(r'^\d{3}(?:\.\d+)?$').hasMatch(n)) return;
+                setState(() {
+                  controllers['field_082']!.text = '082 04 ' + r'$a ' + n;
+                  referenceVolume = expectedVolume;
+                  ddcPage.text = item['page'].toString();
+                  ddcConfirmed = false; verifiedDdc = null;
+                  if (legalGroup != null) {mainSubject = 'القانون'; specializedSubject = '';}
+                });
+              }, child: Text(tr(ar,'Use candidate','استخدام المقترح'))) : null,
+            ),
       OutlinedButton.icon(onPressed: () { web.window.open('https://turath.io/book/1011477','_blank','noopener,noreferrer'); },icon: const Icon(Icons.open_in_new),label: Text(tr(ar,'Open approved reference / search index','فتح المرجع المعتمد والكشاف النسبي'))),
       const SizedBox(height: 8),
       Text(tr(ar,'Check the original schedule page before confirming. The AI suggestion is not verified automatically.','راجع صفحة الجدول الأصلية قبل التأكيد. اقتراح الذكاء الاصطناعي غير معتمد تلقائياً.')),
@@ -3010,7 +3037,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
     if (!arabicSubjectRecord) return true;
     if (!checkDdc(ar)) return false;
     final group = legalGroup;
-    final valid = subjectMain.contains(mainSubject) && (group == null || (mainSubject == 'القانون' && subjectLegal[group]!.contains(specializedSubject))) && (specializedSubject.isEmpty || subjectValidHeading(specializedSubject)) && additionalSubjects.every(subjectValidHeading);
+    final valid = subjectMain.contains(mainSubject) && (group == null || (mainSubject == 'القانون' && subjectValidHeading(specializedSubject))) && (specializedSubject.isEmpty || subjectValidHeading(specializedSubject)) && additionalSubjects.every(subjectValidHeading);
     if (!valid) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ar, 'Select a valid main and legal specialized subject before approval.', 'اختر الموضوع الرئيسي والموضوع القانوني التخصصي قبل الاعتماد.'))));
     return valid;
   }
@@ -3297,7 +3324,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
 
   Widget subjectPanel(bool ar) {
     final group = legalGroup;
-    final options = subjectLegal[group] ?? const <String>[];
+    final options = <String>{...subjectLegal[group] ?? const <String>[], if (subjectValidHeading(specializedSubject)) specializedSubject}.toList();
     final available = <String>{...subjectMain, ...subjectLegal.values.expand((x) => x), ...additionalSubjects}.where((x) => x.contains(subjectQuery)).toList();
     return Card(
       child: Padding(
@@ -3325,6 +3352,7 @@ class _MarcReviewPageState extends State<MarcReviewPage> {
                 items: options.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
                 onChanged: (v) => setState(() => specializedSubject = v ?? ''),
               ),
+              TextFormField(initialValue: specializedSubject, key: ValueKey('special-text-' + group), decoration: const InputDecoration(labelText: 'موضوع قانوني تخصصي آخر (حسب المحتوى)'), onChanged: (v) => setState(() => specializedSubject = subjectClean(v))),
             ],
             const SizedBox(height: 12),
             TextField(decoration: const InputDecoration(labelText: 'البحث في رؤوس الموضوعات', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()), onChanged: (v) => setState(() => subjectQuery = v.trim())),
