@@ -12,6 +12,20 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:web/web.dart' as web;
 
+@JS('catalibExport')
+external String prepareCartExport(String json, String format, bool natural);
+
+void downloadCartFile(Uint8List bytes, String filename, String mime) {
+  final blob = web.Blob(<JSAny>[bytes.toJS].toJS, web.BlobPropertyBag(type: mime));
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.HTMLAnchorElement()..href = url
+    ..download = filename;
+  web.document.body?.appendChild(anchor);
+  anchor.click();
+  anchor.parentNode?.removeChild(anchor);
+  Future<void>.delayed(const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
+}
+
 final ValueNotifier<bool> appArabic =
     ValueNotifier<bool>(false);
 
@@ -968,10 +982,10 @@ child: Text(
                                     infoCard(
                                       ar,
                                       Icons.download_outlined,
-                                      'Batch Excel Export',
-                                      'تصدير Excel دفعة واحدة',
-                                      'Download approved records in a structured workbook.',
-                                      'تنزيل التسجيلات المعتمدة في ملف Excel منظم.',
+                                      'Excel and MARC export',
+                                      'تصدير Excel وMARC',
+                                      'Choose Excel, MarcEdit or MARC 21 from the cart.',
+                                      'اختر Excel أو MarcEdit أو MARC 21 من السلة.',
                                     ),
                                   ],
                                 );
@@ -1266,8 +1280,8 @@ child: Text(
                               ),
                               text: tr(
                                 ar,
-                                'Version 1.0 provides reviewed batch export to Excel. Native MARC and LMS integrations are planned for later versions.',
-                                'يوفر الإصدار 1.0 تصدير التسجيلات المعتمدة إلى Excel، بينما تم التخطيط لتصدير MARC والتكامل مع أنظمة المكتبات في الإصدارات اللاحقة.',
+                                'Export selected records or the entire cart as Excel (.xlsx), MarcEdit (.mrk) or MARC 21 (.mrc).',
+                                'يمكن تصدير التسجيلات المحددة أو السلة كاملة بصيغة Excel أو MarcEdit أو MARC 21.',
                               ),
                             ),
                           ],
@@ -2750,45 +2764,66 @@ class _MarcCartPageState extends State<MarcCartPage> {
   Future<void> exportAll(bool ar, List<Map<String,dynamic>> records) async {
     if (records.isEmpty || exporting) return;
     final count = records.length;
-    final ok = await showDialog<bool>(
+    var natural = true;
+    final format = await showDialog<String>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(
-          tr(
-            ar,
-            'Download Master MARC Excel',
-            'تنزيل ملف Excel الرئيسي لـ MARC',
+      builder: (dialog) => StatefulBuilder(builder: (context, update) {
+        Widget choice(String extension, IconData icon, String title, String detail) =>
+            Card.outlined(
+              child: ListTile(
+                leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+                title: Text(title),
+                subtitle: Text(detail),
+                trailing: const Icon(Icons.download_outlined),
+                onTap: () => Navigator.pop(dialog, extension),
+              ),
+            );
+        return AlertDialog(
+          scrollable: true,
+          title: Text(tr(ar, 'Export records ($count)', 'تصدير التسجيلات ($count)')),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(ar, 'Given name first', 'الاسم الأول قبل اسم العائلة')),
+                subtitle: Text(tr(ar, 'Main author (100) only. Your cart stays unchanged.',
+                    'للمؤلف الرئيسي (100) فقط. تبقى السلة دون تغيير.')),
+                value: natural,
+                onChanged: (v) => update(() => natural = v),
+              ),
+              choice('xlsx', Icons.table_chart_outlined, 'Excel (.xlsx)',
+                  tr(ar, 'Review in a spreadsheet', 'مراجعة البيانات في جدول')),
+              choice('mrk', Icons.edit_note, 'MarcEdit (.mrk)',
+                  tr(ar, 'Edit MARC fields as text', 'تحرير حقول مارك كنص')),
+              choice('mrc', Icons.library_books_outlined, 'MARC 21 (.mrc)',
+                  tr(ar, 'Import into a library system', 'الاستيراد إلى نظام المكتبة')),
+            ]),
           ),
-        ),
-        content: Text(
-          tr(
-            ar,
-            'Create one Excel workbook containing $count approved record(s)? Records will be retained.',
-            'هل تريد إنشاء ملف Excel يحتوي على $count تسجيلة؟ ستبقى التسجيلات في السلة.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr(ar, 'Cancel', 'إلغاء')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(tr(ar, 'Download Excel', 'تنزيل Excel')),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr(ar, 'Cancel', 'إلغاء'))),
+          ],
+        );
+      }),
     );
-
-    if (ok != true || !mounted) return;
-
+    if (format == null || !mounted) return;
     setState(() => exporting = true);
 
     try {
+      final payload = prepareCartExport(
+        jsonEncode(records.map((r) => Map<String,dynamic>.from(r)..remove('_preview_cover')).toList()),
+        format, natural,
+      );
+      if (format != 'xlsx') {
+        downloadCartFile(Uint8List.fromList(utf8.encode(payload)), 'DPA_MARC_Master.$format',
+            format == 'mrc' ? 'application/marc' : 'text/plain;charset=utf-8');
+        showMessage(tr(ar, 'Download started. Records retained.', 'بدأ التنزيل وبقيت التسجيلات في السلة.'));
+        return;
+      }
       final response = await http.post(
         Uri.parse('${widget.backendBaseUrl}/marc/export-batch'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'records': records.map((r) => Map<String,dynamic>.from(r)..remove('_preview_cover')).toList()}),
+        body: payload,
       );
 
       if (response.statusCode != 200) {
@@ -2806,22 +2841,8 @@ class _MarcCartPageState extends State<MarcCartPage> {
         if (match?.group(1) != null) filename = match!.group(1)!;
       }
 
-      final Uint8List bytes = response.bodyBytes;
-      final blob = web.Blob(
-        <JSAny>[bytes.toJS].toJS,
-        web.BlobPropertyBag(
-          type:
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ),
-      );
-      final objectUrl = web.URL.createObjectURL(blob);
-      final anchor = web.HTMLAnchorElement();
-      anchor.href = objectUrl;
-      anchor.download = filename;
-      web.document.body?.appendChild(anchor);
-      anchor.click();
-      anchor.parentNode?.removeChild(anchor);
-      web.URL.revokeObjectURL(objectUrl);
+      downloadCartFile(response.bodyBytes, filename,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
       showMessage(tr(ar, 'Excel downloaded. Records retained.', 'تم تنزيل الملف والاحتفاظ بالتسجيلات.'));
     } catch (e) {
@@ -2936,7 +2957,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
           })),
           SafeArea(top: false,child: Padding(padding: const EdgeInsets.all(12),child: Wrap(spacing: 8,runSpacing: 8,alignment: WrapAlignment.center,children: [
             FilledButton.icon(onPressed: exporting || chosen.isEmpty ? null : () => exportAll(ar,chosen),icon: const Icon(Icons.download),label: Text(tr(ar,'Export selected','تصدير المحدد') + ' (' + chosen.length.toString() + ')')),
-            OutlinedButton.icon(onPressed: exporting ? null : () => exportAll(ar,List<Map<String,dynamic>>.from(all)),icon: const Icon(Icons.file_download_outlined),label: Text(tr(ar,'Export all Excel','تصدير الكل Excel') + ' (' + all.length.toString() + ')')),
+            OutlinedButton.icon(onPressed: exporting ? null : () => exportAll(ar,List<Map<String,dynamic>>.from(all)),icon: const Icon(Icons.file_download_outlined),label: Text(tr(ar,'Export all','تصدير الكل') + ' (' + all.length.toString() + ')')),
             TextButton.icon(onPressed: exporting ? null : () => removeRecords(List<Map<String,dynamic>>.from(all),ar),icon: const Icon(Icons.delete_sweep_outlined),label: Text(tr(ar,'Clear cart','تفريغ السلة'))),
             if (exporting) const CircularProgressIndicator(),
           ]))),
