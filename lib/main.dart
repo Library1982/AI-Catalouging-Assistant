@@ -2713,7 +2713,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
   }
   bool matches(Map<String,dynamic> r) {
     final h = headings(r);
-    final haystack = [widget.recordTitle(r),widget.recordAuthor(r),value(r,'field_020'),ddc(r),...h].join(' ').toLowerCase();
+    final haystack = [widget.recordTitle(r),widget.recordAuthor(r),displayedAuthor(r),value(r,'field_020'),ddc(r),...h].join(' ').toLowerCase();
     return haystack.contains(query.toLowerCase()) &&
       (filterSubjects.isEmpty || filterSubjects.any(h.contains)) &&
       (filterDdc.isEmpty || filterDdc.any((x) => ddc(r).startsWith(x))) &&
@@ -2761,52 +2761,17 @@ class _MarcCartPageState extends State<MarcCartPage> {
     });
     widget.onCartChanged();
   }
-  Future<void> exportAll(bool ar, List<Map<String,dynamic>> records) async {
+  bool natural = true;
+
+  String displayedAuthor(Map<String,dynamic> record) {
+    final author = record['field_100'];
+    if (!natural || author is! String || author.isEmpty) return widget.recordAuthor(record);
+    final data = jsonDecode(prepareCartExport(jsonEncode([{'field_100': author}]), 'xlsx', true));
+    return widget.recordAuthor(Map<String,dynamic>.from(data['records'][0] as Map));
+  }
+
+  Future<void> exportAll(bool ar, List<Map<String,dynamic>> records, String format) async {
     if (records.isEmpty || exporting) return;
-    final count = records.length;
-    var natural = true;
-    final format = await showDialog<String>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(builder: (context, update) {
-        Widget choice(String extension, IconData icon, String title, String detail) =>
-            Card.outlined(
-              child: ListTile(
-                leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-                title: Text(title),
-                subtitle: Text(detail),
-                trailing: const Icon(Icons.download_outlined),
-                onTap: () => Navigator.pop(dialog, extension),
-              ),
-            );
-        return AlertDialog(
-          scrollable: true,
-          title: Text(tr(ar, 'Export records ($count)', 'تصدير التسجيلات ($count)')),
-          content: SizedBox(
-            width: 420,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr(ar, 'Given name first', 'الاسم الأول قبل اسم العائلة')),
-                subtitle: Text(tr(ar, 'Main author (100) only. Your cart stays unchanged.',
-                    'للمؤلف الرئيسي (100) فقط. تبقى السلة دون تغيير.')),
-                value: natural,
-                onChanged: (v) => update(() => natural = v),
-              ),
-              choice('xlsx', Icons.table_chart_outlined, 'Excel (.xlsx)',
-                  tr(ar, 'Review in a spreadsheet', 'مراجعة البيانات في جدول')),
-              choice('mrk', Icons.edit_note, 'MarcEdit (.mrk)',
-                  tr(ar, 'Edit MARC fields as text', 'تحرير حقول مارك كنص')),
-              choice('mrc', Icons.library_books_outlined, 'MARC 21 (.mrc)',
-                  tr(ar, 'Import into a library system', 'الاستيراد إلى نظام المكتبة')),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr(ar, 'Cancel', 'إلغاء'))),
-          ],
-        );
-      }),
-    );
-    if (format == null || !mounted) return;
     setState(() => exporting = true);
 
     try {
@@ -2872,7 +2837,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
     final fields = r.entries.where((e) => e.key.startsWith('field_') && value(r,e.key).trim().isNotEmpty).toList()..sort((a,b) => a.key.compareTo(b.key));
     final details = <String,String>{
       tr(ar,'Title','العنوان'): widget.recordTitle(r),
-      tr(ar,'Author','المؤلف'): widget.recordAuthor(r),
+      tr(ar,'Author','المؤلف'): displayedAuthor(r),
       'ISBN': value(r,'field_020'),
       tr(ar,'Language','اللغة'): language(r),
       tr(ar,'Material','النوع'): material(r),
@@ -2891,7 +2856,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
         coverWidget(r,100,140),const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
           Text(widget.recordTitle(r),style: Theme.of(context).textTheme.titleLarge),
-          Text(widget.recordAuthor(r)),const SizedBox(height: 8),
+          Text(displayedAuthor(r)),const SizedBox(height: 8),
           Chip(avatar: const Icon(Icons.verified_outlined,size: 16),label: Text(tr(ar,'Approved','معتمد'))),
           Text('DDC: ' + ddc(r)),
           OutlinedButton.icon(onPressed: exporting ? null : () => edit(r,ar),icon: const Icon(Icons.edit_outlined),label: Text(tr(ar,'Edit record','تعديل التسجيلة'))),
@@ -2920,6 +2885,11 @@ class _MarcCartPageState extends State<MarcCartPage> {
       final visible = all.where(matches).toList();
       final current = visible.contains(active) ? active : (visible.isEmpty ? null : visible.first);
       final chosen = all.where(selected.contains).toList();
+      final batch = chosen.isEmpty ? all : chosen;
+      Widget download(String format, String label, IconData icon) => FilledButton.icon(
+        onPressed: exporting || batch.isEmpty ? null : () => exportAll(ar, batch, format),
+        icon: Icon(icon, size: 18), label: Text(label),
+      );
       final visibleSelected = visible.isNotEmpty && visible.every(selected.contains);
       return Scaffold(
         appBar: AppBar(title: Text(tr(ar,'Master Records Dashboard','لوحة التسجيلات الرئيسية')),actions: [LanguageButton(isArabic: ar)]),
@@ -2941,7 +2911,7 @@ class _MarcCartPageState extends State<MarcCartPage> {
                 Card(color: identical(r,current) ? Theme.of(context).colorScheme.primaryContainer : null,child: ListTile(
                   leading: Checkbox(value: selected.contains(r),onChanged: exporting ? null : (v) => setState(() {if (v == true) {selected.add(r);} else {selected.remove(r);} })),
                   title: Text(widget.recordTitle(r)),
-                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [Text(widget.recordAuthor(r)),Text([language(r),ddc(r),value(r,'main_subject')].where((x) => x.isNotEmpty).join(' • '))]),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [Text(displayedAuthor(r)),Text([language(r),ddc(r),value(r,'main_subject')].where((x) => x.isNotEmpty).join(' • '))]),
                   trailing: IconButton(icon: const Icon(Icons.delete_outline),onPressed: exporting ? null : () => removeRecords([r],ar)),
                   onTap: () => setState(() => active = r),
                 )),
@@ -2955,9 +2925,19 @@ class _MarcCartPageState extends State<MarcCartPage> {
               Expanded(child: current == null ? const SizedBox() : SingleChildScrollView(child: preview(current,ar))),
             ]);
           })),
-          SafeArea(top: false,child: Padding(padding: const EdgeInsets.all(12),child: Wrap(spacing: 8,runSpacing: 8,alignment: WrapAlignment.center,children: [
-            FilledButton.icon(onPressed: exporting || chosen.isEmpty ? null : () => exportAll(ar,chosen),icon: const Icon(Icons.download),label: Text(tr(ar,'Export selected','تصدير المحدد') + ' (' + chosen.length.toString() + ')')),
-            OutlinedButton.icon(onPressed: exporting ? null : () => exportAll(ar,List<Map<String,dynamic>>.from(all)),icon: const Icon(Icons.file_download_outlined),label: Text(tr(ar,'Export all','تصدير الكل') + ' (' + all.length.toString() + ')')),
+          SafeArea(top: false,child: Padding(padding: const EdgeInsets.all(12),child: Wrap(spacing: 8,runSpacing: 8,alignment: WrapAlignment.center,crossAxisAlignment: WrapCrossAlignment.center,children: [
+            FilterChip(
+              label: Text(tr(ar,'Given name first','الاسم الأول أولاً')),
+              selected: natural,
+              onSelected: exporting ? null : (value) => setState(() => natural = value),
+            ),
+            Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Text(
+              chosen.isEmpty ? tr(ar,'Export all (${all.length})','تصدير الكل (${all.length})')
+                : tr(ar,'Export selected (${chosen.length})','تصدير المحدد (${chosen.length})'),
+              style: const TextStyle(fontWeight: FontWeight.w600))),
+            download('xlsx','Excel (.xlsx)',Icons.table_chart_outlined),
+            download('mrk','MarcEdit (.mrk)',Icons.edit_note),
+            download('mrc','MARC 21 (.mrc)',Icons.library_books_outlined),
             TextButton.icon(onPressed: exporting ? null : () => removeRecords(List<Map<String,dynamic>>.from(all),ar),icon: const Icon(Icons.delete_sweep_outlined),label: Text(tr(ar,'Clear cart','تفريغ السلة'))),
             if (exporting) const CircularProgressIndicator(),
           ]))),
